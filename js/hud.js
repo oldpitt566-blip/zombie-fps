@@ -1,0 +1,274 @@
+export class HudController {
+  constructor() {
+    this.hudEl = document.getElementById("hud");
+    this.menuOverlay = document.getElementById("menu-overlay");
+    this.menuSubtitle = document.getElementById("menu-subtitle");
+    this.startBtn = document.getElementById("start-btn");
+    this.gameoverOverlay = document.getElementById("gameover-overlay");
+    this.restartBtn = document.getElementById("restart-btn");
+
+    this.waveEl = document.getElementById("wave-value");
+    this.zombiesLeftEl = document.getElementById("zombies-left");
+    this.scoreEl = document.getElementById("score-value");
+    this.waveBanner = document.getElementById("wave-banner");
+    this.killFeed = document.getElementById("kill-feed");
+
+    this.crosshair = document.getElementById("crosshair");
+    this.hitmarker = document.getElementById("hitmarker");
+    this.headshotBadge = document.getElementById("headshot-badge");
+    this.reloadIndicator = document.getElementById("reload-indicator");
+    this.reloadBar = document.getElementById("reload-bar");
+
+    this.hpBar = document.getElementById("hp-bar");
+    this.hpText = document.getElementById("hp-text");
+    this.staminaBar = document.getElementById("stamina-bar");
+    this.flashlightStatus = document.getElementById("flashlight-status");
+
+    this.slot1 = document.getElementById("slot-1");
+    this.slot2 = document.getElementById("slot-2");
+    this.ammoMag = document.getElementById("ammo-mag");
+    this.ammoReserve = document.getElementById("ammo-reserve");
+
+    this.damageOverlay = document.getElementById("damage-overlay");
+    this.lowHpOverlay = document.getElementById("low-hp-overlay");
+    this.pickupFlash = document.getElementById("pickup-flash");
+
+    this.finalWave = document.getElementById("final-wave");
+    this.finalKills = document.getElementById("final-kills");
+    this.finalHeadshots = document.getElementById("final-headshots");
+    this.finalScore = document.getElementById("final-score");
+
+    this.radarCanvas = document.getElementById("radar-canvas");
+    this.radarCtx = this.radarCanvas.getContext("2d");
+
+    this.hitmarkerTimer = 0;
+    this.headshotTimer = 0;
+    this.damageFlashTimer = 0;
+    this.pickupFlashTimer = 0;
+    this.bannerTimer = 0;
+  }
+
+  showPlaying() {
+    this.hudEl.classList.remove("hidden");
+    this.menuOverlay.classList.add("hidden");
+    this.gameoverOverlay.classList.add("hidden");
+  }
+
+  showMenu(isPaused = false) {
+    this.menuOverlay.classList.remove("hidden");
+    this.gameoverOverlay.classList.add("hidden");
+    this.startBtn.textContent = isPaused ? "繼續生存" : "進入封鎖區";
+    this.menuSubtitle.textContent = isPaused
+      ? "遊戲已暫停。點擊下方按鈕回到戰場，繼續守住防線。"
+      : "迷霧籠罩的廢棄封鎖區。開啟手電筒、守住防線，盡可能活過更多波喪屍襲擊。";
+  }
+
+  showGameOver(stats) {
+    this.hudEl.classList.add("hidden");
+    this.menuOverlay.classList.add("hidden");
+    this.gameoverOverlay.classList.remove("hidden");
+    this.finalWave.textContent = String(stats.wave);
+    this.finalKills.textContent = String(stats.kills);
+    this.finalHeadshots.textContent = String(stats.headshots);
+    this.finalScore.textContent = String(stats.score);
+  }
+
+  flashHitmarker(isHeadshot) {
+    this.hitmarkerTimer = isHeadshot ? 0.2 : 0.11;
+    this.hitmarker.classList.remove("hidden");
+    this.hitmarker.classList.toggle("crit", isHeadshot);
+    if (isHeadshot) {
+      this.headshotTimer = 0.45;
+      this.headshotBadge.classList.remove("hidden");
+    }
+  }
+
+  flashDamage() {
+    this.damageFlashTimer = 0.28;
+    this.damageOverlay.style.opacity = "0.9";
+  }
+
+  flashPickup() {
+    this.pickupFlashTimer = 0.25;
+    this.pickupFlash.style.opacity = "0.85";
+  }
+
+  showBanner(text, duration = 2.2) {
+    this.waveBanner.textContent = text;
+    this.waveBanner.classList.remove("hidden");
+    this.bannerTimer = duration;
+  }
+
+  pushFeed(text, kind = "normal") {
+    const el = document.createElement("div");
+    el.className = `feed-item${kind !== "normal" ? " " + kind : ""}`;
+    el.textContent = text;
+    this.killFeed.appendChild(el);
+    while (this.killFeed.children.length > 5) {
+      this.killFeed.removeChild(this.killFeed.firstChild);
+    }
+    setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3200);
+  }
+
+  update(dt, elapsed, player, weapon, zombieManager, score) {
+    // Top stats
+    this.waveEl.textContent = String(zombieManager.wave);
+    this.zombiesLeftEl.textContent = String(zombieManager.getAliveCount());
+    this.scoreEl.textContent = String(score);
+
+    // Vitals
+    const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+    this.hpBar.style.width = `${hpPct}%`;
+    this.hpText.textContent = String(Math.ceil(player.hp));
+    this.staminaBar.style.width = `${Math.max(0, Math.min(100, player.stamina))}%`;
+
+    this.flashlightStatus.textContent = player.flashlightOn ? "🔦 ON [F]" : "🔦 OFF [F]";
+    this.flashlightStatus.classList.toggle("on", player.flashlightOn);
+
+    // Low HP pulsing vignette
+    if (player.hp <= 30 && player.hp > 0) {
+      const pulse = 0.35 + 0.35 * Math.sin(elapsed * 6.5);
+      this.lowHpOverlay.style.opacity = String(pulse);
+    } else {
+      this.lowHpOverlay.style.opacity = "0";
+    }
+
+    // Weapon & ammo
+    this.slot1.classList.toggle("active", weapon.currentId === "rifle");
+    this.slot2.classList.toggle("active", weapon.currentId === "shotgun");
+    this.ammoMag.textContent = String(weapon.ammo.mag);
+    this.ammoReserve.textContent = String(weapon.ammo.reserve);
+    this.ammoMag.classList.toggle("low", weapon.ammo.mag <= Math.ceil(weapon.config.magSize * 0.25));
+
+    // Reload bar
+    if (weapon.reloading) {
+      this.reloadIndicator.classList.remove("hidden");
+      this.reloadBar.style.width = `${Math.round(weapon.getReloadProgress() * 100)}%`;
+    } else {
+      this.reloadIndicator.classList.add("hidden");
+    }
+
+    // Dynamic crosshair spread
+    const baseSpread = weapon.currentId === "shotgun" ? 16 : 7;
+    const spreadPx = weapon.isAiming
+      ? Math.max(3, baseSpread * 0.45)
+      : baseSpread + player.moveSpeedRatio * 8 + weapon.kickZ * 90;
+    this.crosshair.style.setProperty("--spread", `${spreadPx.toFixed(1)}px`);
+    this.crosshair.style.opacity = weapon.isAiming ? "0.55" : "0.95";
+
+    // Timers
+    if (this.hitmarkerTimer > 0) {
+      this.hitmarkerTimer -= dt;
+      if (this.hitmarkerTimer <= 0) this.hitmarker.classList.add("hidden");
+    }
+    if (this.headshotTimer > 0) {
+      this.headshotTimer -= dt;
+      if (this.headshotTimer <= 0) this.headshotBadge.classList.add("hidden");
+    }
+    if (this.damageFlashTimer > 0) {
+      this.damageFlashTimer -= dt;
+      this.damageOverlay.style.opacity = String(Math.max(0, this.damageFlashTimer * 3));
+    }
+    if (this.pickupFlashTimer > 0) {
+      this.pickupFlashTimer -= dt;
+      this.pickupFlash.style.opacity = String(Math.max(0, this.pickupFlashTimer * 3));
+    }
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) this.waveBanner.classList.add("hidden");
+    }
+
+    this._drawRadar(elapsed, player, zombieManager);
+  }
+
+  _drawRadar(elapsed, player, zombieManager) {
+    const ctx = this.radarCtx;
+    const w = this.radarCanvas.width;
+    const h = this.radarCanvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const maxR = cx - 6;
+    const range = 26; // meters
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Range rings
+    ctx.strokeStyle = "rgba(80, 220, 145, 0.22)";
+    ctx.lineWidth = 1;
+    for (const frac of [0.33, 0.66, 1]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, maxR * frac, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Crosshair lines & FOV cone
+    ctx.beginPath();
+    ctx.moveTo(cx, 4);
+    ctx.lineTo(cx, h - 4);
+    ctx.moveTo(4, cy);
+    ctx.lineTo(w - 4, cy);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(80, 235, 150, 0.1)";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, maxR, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sweeping radar line
+    const sweep = (elapsed * 2.2) % (Math.PI * 2);
+    ctx.strokeStyle = "rgba(100, 255, 170, 0.35)";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(sweep) * maxR, cy + Math.sin(sweep) * maxR);
+    ctx.stroke();
+
+    // Rotate world coordinates relative to player yaw so UP is player forward
+    const cosY = Math.cos(player.yaw);
+    const sinY = Math.sin(player.yaw);
+
+    // Draw pickups (green/amber)
+    for (const p of zombieManager.pickups) {
+      const dx = p.position.x - player.position.x;
+      const dz = p.position.z - player.position.z;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      const dist = Math.hypot(rx, rz);
+      if (dist > range) continue;
+      const px = cx + (rx / range) * maxR;
+      const py = cy + (rz / range) * maxR;
+      ctx.fillStyle = p.kind === "medkit" ? "#3ddc84" : "#f5b942";
+      ctx.fillRect(px - 2.5, py - 2.5, 5, 5);
+    }
+
+    // Draw zombies (red dots)
+    for (const z of zombieManager.zombies) {
+      if (!z.alive) continue;
+      const dx = z.position.x - player.position.x;
+      const dz = z.position.z - player.position.z;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      const dist = Math.hypot(rx, rz);
+      if (dist > range) continue;
+
+      const px = cx + (rx / range) * maxR;
+      const py = cy + (rz / range) * maxR;
+      ctx.fillStyle = z.type === "brute" ? "#ff9f1c" : "#ff4252";
+      ctx.beginPath();
+      ctx.arc(px, py, z.type === "brute" ? 4.2 : 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Center player triangle
+    ctx.fillStyle = "#eafff3";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 5);
+    ctx.lineTo(cx - 4, cy + 4);
+    ctx.lineTo(cx + 4, cy + 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+}

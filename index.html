@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEAD SECTOR — 暗黑喪屍生存 FPS</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Damage & Low-HP Vignette -->
+  <div id="damage-overlay"></div>
+  <div id="low-hp-overlay"></div>
+  <div id="pickup-flash"></div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Motion Tracker Radar -->
+    <div id="radar-container">
+      <canvas id="radar-canvas" width="136" height="136"></canvas>
+      <div class="radar-label">MOTION TRACKER</div>
+    </div>
+
+    <!-- Top Center: Wave & Score -->
+    <div id="top-bar">
+      <div class="stat-pill">
+        <span class="label">WAVE</span>
+        <span id="wave-value" class="value accent">1</span>
+      </div>
+      <div class="stat-pill">
+        <span class="label">HOSTILES</span>
+        <span id="zombies-left" class="value danger">0</span>
+      </div>
+      <div class="stat-pill">
+        <span class="label">SCORE</span>
+        <span id="score-value" class="value">0</span>
+      </div>
+    </div>
+
+    <!-- Center Announcements -->
+    <div id="wave-banner" class="hidden">WAVE 1</div>
+    <div id="kill-feed"></div>
+
+    <!-- Dynamic Crosshair -->
+    <div id="crosshair">
+      <div class="ch-line ch-top"></div>
+      <div class="ch-line ch-bottom"></div>
+      <div class="ch-line ch-left"></div>
+      <div class="ch-line ch-right"></div>
+      <div class="ch-dot"></div>
+      <div id="hitmarker" class="hidden">
+        <span class="hm-1"></span>
+        <span class="hm-2"></span>
+        <span class="hm-3"></span>
+        <span class="hm-4"></span>
+      </div>
+    </div>
+
+    <div id="headshot-badge" class="hidden">HEADSHOT</div>
+    <div id="reload-indicator" class="hidden">
+      <div class="reload-text">換彈中...</div>
+      <div class="reload-track"><div id="reload-bar"></div></div>
+    </div>
+
+    <!-- Bottom Left: Health, Stamina, Flashlight -->
+    <div id="vitals-panel">
+      <div class="vital-row">
+        <span class="vital-label">HP</span>
+        <div class="bar-track hp-track">
+          <div id="hp-bar" class="bar-fill"></div>
+        </div>
+        <span id="hp-text" class="vital-num">100</span>
+      </div>
+      <div class="vital-row">
+        <span class="vital-label">STA</span>
+        <div class="bar-track sta-track">
+          <div id="stamina-bar" class="bar-fill"></div>
+        </div>
+        <span id="flashlight-status" class="flashlight-tag on">🔦 ON [F]</span>
+      </div>
+    </div>
+
+    <!-- Bottom Right: Weapon & Ammo -->
+    <div id="weapon-panel">
+      <div class="weapon-slots">
+        <span id="slot-1" class="slot active">[1] 突擊步槍</span>
+        <span id="slot-2" class="slot">[2] 戰術霰彈</span>
+      </div>
+      <div class="ammo-readout">
+        <span id="ammo-mag">30</span>
+        <span class="ammo-sep">/</span>
+        <span id="ammo-reserve">120</span>
+      </div>
+      <div id="ammo-hint" class="ammo-hint">左鍵射擊 · 右鍵瞄準 · R 換彈</div>
+    </div>
+  </div>
+
+  <!-- Start / Pause Screen -->
+  <div id="menu-overlay" class="overlay">
+    <div class="menu-card">
+      <div class="eyebrow">THREE.JS FIRST-PERSON SURVIVAL</div>
+      <h1 class="game-title">DEAD <span>SECTOR</span></h1>
+      <p id="menu-subtitle" class="subtitle">
+        迷霧籠罩的廢棄封鎖區。開啟手電筒、守住防線，盡可能活過更多波喪屍襲擊。
+      </p>
+
+      <div class="controls-grid">
+        <div class="ctrl"><kbd>W A S D</kbd><span>移動</span></div>
+        <div class="ctrl"><kbd>Shift</kbd><span>衝刺</span></div>
+        <div class="ctrl"><kbd>Space</kbd><span>跳躍</span></div>
+        <div class="ctrl"><kbd>滑鼠左鍵</kbd><span>射擊</span></div>
+        <div class="ctrl"><kbd>滑鼠右鍵</kbd><span>精準瞄準 (ADS)</span></div>
+        <div class="ctrl"><kbd>R</kbd><span>裝填彈藥</span></div>
+        <div class="ctrl"><kbd>1 / 2 / 滾輪</kbd><span>切換步槍 / 霰彈槍</span></div>
+        <div class="ctrl"><kbd>F</kbd><span>開關手電筒</span></div>
+      </div>
+
+      <button id="start-btn" class="primary-btn">進入封鎖區</button>
+      <div class="tip">爆頭可造成 2.5 倍傷害 · 擊殺喪屍有機會掉落彈藥箱與醫療包</div>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="gameover-overlay" class="overlay hidden">
+    <div class="menu-card gameover-card">
+      <div class="eyebrow danger">SIGNAL LOST</div>
+      <h1 class="game-title">你陣亡了</h1>
+      <div class="summary-grid">
+        <div class="sum-item">
+          <div class="sum-label">存活波數</div>
+          <div id="final-wave" class="sum-val">1</div>
+        </div>
+        <div class="sum-item">
+          <div class="sum-label">擊殺數</div>
+          <div id="final-kills" class="sum-val">0</div>
+        </div>
+        <div class="sum-item">
+          <div class="sum-label">爆頭數</div>
+          <div id="final-headshots" class="sum-val">0</div>
+        </div>
+        <div class="sum-item">
+          <div class="sum-label">最終分數</div>
+          <div id="final-score" class="sum-val accent">0</div>
+        </div>
+      </div>
+      <button id="restart-btn" class="primary-btn">重新部署</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
