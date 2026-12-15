@@ -466,6 +466,13 @@ export class WeaponSystem {
     this.raycaster = new THREE.Raycaster();
     this.raycaster.far = 90;
 
+    // Multiplayer & world interaction hooks
+    this.isClientMode = false;
+    this.onLocalAction = null;
+    this.onClientHit = null;
+    this.onClientKick = null;
+    this.onBarrelHit = null;
+
     this.switchWeapon("rifle", true);
   }
 
@@ -561,7 +568,7 @@ export class WeaponSystem {
   }
 
   tryKick(player, zombieManager, onKickCallback) {
-    if (this.kickCooldown > 0) return false;
+    if (this.kickCooldown > 0 || player.downed) return false;
     this.kickCooldown = 0.72;
     this.kickAnimTimer = 0.36;
     this.bootMesh.visible = true;
@@ -569,6 +576,29 @@ export class WeaponSystem {
     player.addRecoil(0.045, 0.01);
 
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    if (this.onLocalAction) {
+      this.onLocalAction({ kind: "kick", weapon: this.currentId });
+    }
+
+    if (this.isClientMode) {
+      this.audio.playKick(true);
+      if (this.onClientKick) {
+        this.onClientKick({
+          origin: [
+            Number(player.position.x.toFixed(2)),
+            Number(player.position.y.toFixed(2)),
+            Number(player.position.z.toFixed(2)),
+          ],
+          fwd: [
+            Number(forward.x.toFixed(3)),
+            Number(forward.y.toFixed(3)),
+            Number(forward.z.toFixed(3)),
+          ],
+        });
+      }
+      return true;
+    }
+
     const kicked = zombieManager.kickZombiesInCone(player.position, forward, 2.9, 0.48);
 
     this.audio.playKick(kicked.length > 0);
@@ -591,6 +621,9 @@ export class WeaponSystem {
 
     player.addRecoil(cfg.recoilPitch, cfg.recoilYaw);
     this.camera.updateMatrixWorld(true);
+    if (this.onLocalAction) {
+      this.onLocalAction({ kind: "slash", weapon: "knife" });
+    }
 
     // Cast 5 fan rays across the diagonal blade arc so slashing feels wide & crisp
     const zMeshes = zombieManager.getHitMeshes();
@@ -625,32 +658,63 @@ export class WeaponSystem {
           const dmg = Math.round(cfg.damage * (isHead ? cfg.headshotMult : 1));
           const dir = this.raycaster.ray.direction.clone();
 
-          const result = zombieManager.damageZombie(
-            z,
-            dmg,
-            part,
-            dir,
-            { object: hit.object, point: hit.point, face: hit.face },
-            false,
-            true // isSlash -> attaches LONG bloody slash gash!
-          );
+          if (this.isClientMode) {
+            if (this.onClientHit) {
+              this.onClientHit({
+                zId: z.id,
+                dmg,
+                part,
+                isSlash: true,
+                dir: [dir.x, dir.y, dir.z],
+                pt: [hit.point.x, hit.point.y, hit.point.z],
+                normal: hit.face ? [hit.face.normal.x, hit.face.normal.y, hit.face.normal.z] : [0, 0, 1],
+              });
+            }
+            const splashColor = isHead ? 0xff1e34 : z.bloodColor || 0x99111b;
+            this._spawnParticles(hit.point, splashColor, isHead ? 16 : 10, 1.2);
+            anyFleshHit = true;
+            if (isHead) anyHeadshot = true;
+            if (onHitCallback) {
+              onHitCallback({
+                zombie: z,
+                totalDamage: dmg,
+                isHeadshot: isHead,
+                killed: false,
+                headExploded: false,
+                severedParts: [],
+                splashKills: [],
+                hitPoint: hit.point.clone(),
+                clientPredicted: true,
+              });
+            }
+          } else {
+            const result = zombieManager.damageZombie(
+              z,
+              dmg,
+              part,
+              dir,
+              { object: hit.object, point: hit.point, face: hit.face },
+              false,
+              true
+            );
 
-          const splashColor = isHead ? 0xff1e34 : z.bloodColor || 0x99111b;
-          this._spawnParticles(hit.point, splashColor, isHead ? 18 : 11, 1.2);
-          anyFleshHit = true;
-          if (isHead) anyHeadshot = true;
+            const splashColor = isHead ? 0xff1e34 : z.bloodColor || 0x99111b;
+            this._spawnParticles(hit.point, splashColor, isHead ? 18 : 11, 1.2);
+            anyFleshHit = true;
+            if (isHead) anyHeadshot = true;
 
-          if (onHitCallback) {
-            onHitCallback({
-              zombie: z,
-              totalDamage: dmg,
-              isHeadshot: isHead,
-              killed: result.killed,
-              headExploded: result.headExploded,
-              severedParts: result.severedPart ? [result.severedPart] : [],
-              splashKills: result.splashKills || [],
-              hitPoint: hit.point.clone(),
-            });
+            if (onHitCallback) {
+              onHitCallback({
+                zombie: z,
+                totalDamage: dmg,
+                isHeadshot: isHead,
+                killed: result.killed,
+                headExploded: result.headExploded,
+                severedParts: result.severedPart ? [result.severedPart] : [],
+                splashKills: result.splashKills || [],
+                hitPoint: hit.point.clone(),
+              });
+            }
           }
         }
       } else if (!sparkSpawned && ox === 0 && oy === 0) {
@@ -669,7 +733,7 @@ export class WeaponSystem {
   }
 
   tryFire(player, zombieManager, worldMeshes, onHitCallback) {
-    if (this.reloading || this.fireCooldown > 0) return false;
+    if (this.reloading || this.fireCooldown > 0 || player.downed) return false;
 
     const cfg = this.config;
     if (cfg.isMelee) {
@@ -716,6 +780,7 @@ export class WeaponSystem {
 
     let anyHit = false;
     let anyHeadshot = false;
+    let firstTracerEnd = null;
 
     // Aggregate per-zombie damage for shotgun pellets so floating numbers are crisp
     const hitSummary = new Map();
@@ -728,24 +793,45 @@ export class WeaponSystem {
       const hits = this.raycaster.intersectObjects(allTargets, false);
 
       let endPoint;
-      if (hits.length > 0) {
-        const hit = hits[0];
+      const hit = hits.find((h) => h.object.visible !== false);
+      if (hit) {
         endPoint = hit.point;
         const zInfo = hit.object.userData;
 
-        if (zInfo && zInfo.zombie) {
+        if (zInfo && zInfo.barrel && zInfo.barrel.alive) {
+          this._spawnParticles(hit.point, 0xff9f2e, 10, 1.3);
+          anyHit = true;
+          if (this.onBarrelHit) {
+            this.onBarrelHit(zInfo.barrel, cfg.damage, hit.point.clone());
+          }
+        } else if (zInfo && zInfo.zombie) {
           const z = zInfo.zombie;
           const part = zInfo.part || "body";
           const isHead = part === "head";
           const dmg = Math.round(cfg.damage * (isHead ? cfg.headshotMult : 1));
           const dir = this.raycaster.ray.direction.clone();
-          const result = zombieManager.damageZombie(z, dmg, part, dir, {
-            object: hit.object,
-            point: hit.point,
-            face: hit.face,
-          });
 
-          // Blood / acid mist particles
+          let result = { killed: false, headExploded: false, severedPart: null, splashKills: [] };
+          if (this.isClientMode) {
+            if (this.onClientHit) {
+              this.onClientHit({
+                zId: z.id,
+                dmg,
+                part,
+                isSlash: false,
+                dir: [dir.x, dir.y, dir.z],
+                pt: [hit.point.x, hit.point.y, hit.point.z],
+                normal: hit.face ? [hit.face.normal.x, hit.face.normal.y, hit.face.normal.z] : [0, 0, 1],
+              });
+            }
+          } else {
+            result = zombieManager.damageZombie(z, dmg, part, dir, {
+              object: hit.object,
+              point: hit.point,
+              face: hit.face,
+            });
+          }
+
           const splashColor = isHead ? 0xff1e34 : z.bloodColor || 0x99111b;
           this._spawnParticles(hit.point, splashColor, isHead ? 18 : 8, isHead ? 1.45 : 1.0);
 
@@ -761,6 +847,7 @@ export class WeaponSystem {
             severedParts: [],
             splashKills: [],
             hitPoint: hit.point.clone(),
+            clientPredicted: this.isClientMode,
           };
           prev.totalDamage += dmg;
           prev.isHeadshot = prev.isHeadshot || isHead;
@@ -772,7 +859,6 @@ export class WeaponSystem {
           }
           hitSummary.set(z, prev);
         } else {
-          // Wall / crate / ground hit: charred bullet hole + orange sparks
           this._spawnParticles(hit.point, 0xffcc55, 6, 1.1);
           this._spawnBulletHole(hit);
         }
@@ -782,7 +868,20 @@ export class WeaponSystem {
           .addScaledVector(this.raycaster.ray.direction, 55);
       }
 
+      if (!firstTracerEnd) firstTracerEnd = endPoint;
       this._spawnTracer(muzzleWorld, endPoint, cfg.id === "shotgun");
+    }
+
+    if (this.onLocalAction && firstTracerEnd) {
+      this.onLocalAction({
+        kind: "shot",
+        weapon: cfg.id,
+        end: [
+          Number(firstTracerEnd.x.toFixed(2)),
+          Number(firstTracerEnd.y.toFixed(2)),
+          Number(firstTracerEnd.z.toFixed(2)),
+        ],
+      });
     }
 
     if (onHitCallback) {
@@ -944,10 +1043,14 @@ export class WeaponSystem {
       for (let i = 0; i < worldMeshes.length; i++) this._laserTargets.push(worldMeshes[i]);
 
       const hits = this.raycaster.intersectObjects(this._laserTargets, false);
-      if (hits.length > 0 && hits[0].distance < 46) {
-        this._laserEndCache.copy(hits[0].point);
+      const firstVis = hits.find((h) => h.object.visible !== false);
+      if (firstVis && firstVis.distance < 46) {
+        this._laserEndCache.copy(firstVis.point);
         this._laserHasHit = true;
-        this._laserHitZombie = !!(hits[0].object.userData && hits[0].object.userData.zombie);
+        this._laserHitZombie = !!(
+          firstVis.object.userData &&
+          (firstVis.object.userData.zombie || firstVis.object.userData.barrel)
+        );
       } else {
         this._laserEndCache
           .copy(this.raycaster.ray.origin)

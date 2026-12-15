@@ -63,6 +63,85 @@ const ZOMBIE_TYPES = {
     limbMatKey: "bruteArmor",
     legMatKey: "brutePants",
   },
+  crawler: {
+    label: "爬行屍",
+    hp: 72,
+    limbHp: 22,
+    speed: 2.95,
+    damage: 12,
+    attackRange: 1.45,
+    attackCooldown: 0.9,
+    score: 125,
+    radius: 0.42,
+    hpBarY: 1.15,
+    bloodColor: 0x990b15,
+    limbMatKey: "crawlerSkin",
+    legMatKey: "crawlerSkin",
+    inherentCrawler: true,
+  },
+  camo: {
+    label: "擬態水泥屍",
+    hp: 95,
+    limbHp: 26,
+    speed: 3.05,
+    damage: 16,
+    attackRange: 1.55,
+    attackCooldown: 0.95,
+    score: 165,
+    radius: 0.44,
+    hpBarY: 2.2,
+    bloodColor: 0x5c0c12,
+    limbMatKey: "camoConcrete",
+    legMatKey: "camoAsphalt",
+  },
+  dropper: {
+    label: "空降伏擊屍",
+    hp: 88,
+    limbHp: 24,
+    speed: 3.75,
+    damage: 17,
+    attackRange: 1.58,
+    attackCooldown: 0.86,
+    score: 185,
+    radius: 0.43,
+    hpBarY: 2.22,
+    bloodColor: 0x8f0d1c,
+    limbMatKey: "dropperCoat",
+    legMatKey: "dropperPants",
+    skyDrop: true,
+  },
+  spiker: {
+    label: "骨刺尖嘯屍",
+    hp: 110,
+    limbHp: 30,
+    speed: 3.4,
+    damage: 18,
+    attackRange: 1.7,
+    attackCooldown: 0.92,
+    score: 205,
+    radius: 0.42,
+    hpBarY: 2.6,
+    bloodColor: 0x7d1022,
+    limbMatKey: "spikerSkin",
+    legMatKey: "spikerSkin",
+    zigzag: true,
+  },
+  hazmat: {
+    label: "生化防護屍",
+    hp: 160,
+    limbHp: 42,
+    speed: 2.25,
+    damage: 16,
+    attackRange: 1.6,
+    attackCooldown: 1.08,
+    score: 215,
+    radius: 0.48,
+    hpBarY: 2.32,
+    bloodColor: 0x990b15,
+    limbMatKey: "hazmatSuit",
+    legMatKey: "hazmatSuit",
+    highDropRate: true,
+  },
 };
 
 const LIMB_LABELS = {
@@ -107,6 +186,28 @@ const SHARED_MATS = {
   brutePants: new THREE.MeshStandardMaterial({ color: 0x191d24, roughness: 0.9 }),
   bruteEye: new THREE.MeshBasicMaterial({ color: 0xffa726 }),
 
+  // 5 new zombie species shared materials
+  crawlerSkin: new THREE.MeshStandardMaterial({ color: 0x677063, roughness: 0.85 }),
+  crawlerShirt: new THREE.MeshStandardMaterial({ color: 0x3b2626, roughness: 0.92 }),
+  crawlerEye: new THREE.MeshBasicMaterial({ color: 0xdfff6b }),
+
+  camoAsphalt: new THREE.MeshStandardMaterial({ color: 0x22262d, roughness: 0.94 }),
+  camoConcrete: new THREE.MeshStandardMaterial({ color: 0x343a42, roughness: 0.9 }),
+  camoEye: new THREE.MeshBasicMaterial({ color: 0x545d6b }),
+
+  dropperSkin: new THREE.MeshStandardMaterial({ color: 0x4b5669, roughness: 0.8 }),
+  dropperCoat: new THREE.MeshStandardMaterial({ color: 0x1f2838, roughness: 0.88 }),
+  dropperPants: new THREE.MeshStandardMaterial({ color: 0x171c26, roughness: 0.9 }),
+  dropperEye: new THREE.MeshBasicMaterial({ color: 0x6ce5ff }),
+
+  spikerSkin: new THREE.MeshStandardMaterial({ color: 0x453b4a, roughness: 0.82 }),
+  spikerEye: new THREE.MeshBasicMaterial({ color: 0xc56bff }),
+
+  hazmatSuit: new THREE.MeshStandardMaterial({ color: 0xa68928, roughness: 0.62 }),
+  hazmatDark: new THREE.MeshStandardMaterial({ color: 0x20242b, roughness: 0.55, metalness: 0.35 }),
+  hazmatVisor: new THREE.MeshStandardMaterial({ color: 0x121820, roughness: 0.2, metalness: 0.8 }),
+  hazmatTank: new THREE.MeshBasicMaterial({ color: 0x44ff88 }),
+
   bone: new THREE.MeshStandardMaterial({ color: 0xddd4bc, roughness: 0.65 }),
   stumpBlood: new THREE.MeshStandardMaterial({
     color: 0x8f0812,
@@ -146,6 +247,321 @@ const SHARED_MATS = {
   medGlow: new THREE.MeshBasicMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }),
   ammoGlow: new THREE.MeshBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }),
 };
+
+/**
+ * Paint a genuinely grotesque, high-detail rotting zombie face CanvasTexture (256x256):
+ * mottled corpse skin, necrotic veins, deep hollow black eye sockets with pinprick eyes,
+ * exposed skull nose cavity, torn lipless bloody mouth with crooked rotting teeth, and cheek rot!
+ */
+function createRottingFaceTexture(variant = "rotten") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+
+  const palettes = {
+    rotten: {
+      base: "#5b6656",
+      bruise: "rgba(38, 22, 34, 0.52)",
+      rot: "rgba(28, 38, 24, 0.65)",
+      blood: "#6e060c",
+      brightBlood: "#a80d17",
+      eyeGlow: "#b8ff5c",
+      vein: "rgba(32, 16, 26, 0.55)",
+      teeth: "#cfc599",
+    },
+    feral: {
+      base: "#634342",
+      bruise: "rgba(75, 10, 14, 0.58)",
+      rot: "rgba(42, 8, 12, 0.72)",
+      blood: "#78050b",
+      brightBlood: "#bf111d",
+      eyeGlow: "#ff2a3e",
+      vein: "rgba(95, 10, 15, 0.65)",
+      teeth: "#dbd2b0",
+    },
+    bloater: {
+      base: "#48593f",
+      bruise: "rgba(58, 30, 62, 0.55)",
+      rot: "rgba(32, 74, 28, 0.68)",
+      blood: "#2aa833",
+      brightBlood: "#62f556",
+      eyeGlow: "#d9ff66",
+      vein: "rgba(25, 95, 30, 0.6)",
+      teeth: "#9eb372",
+    },
+    ashen: {
+      base: "#333840",
+      bruise: "rgba(18, 20, 26, 0.65)",
+      rot: "rgba(14, 16, 20, 0.72)",
+      blood: "#52070c",
+      brightBlood: "#870b14",
+      eyeGlow: "#7f8c9e",
+      vein: "rgba(16, 18, 22, 0.7)",
+      teeth: "#b5b0a0",
+    },
+    frost: {
+      base: "#465266",
+      bruise: "rgba(24, 28, 48, 0.58)",
+      rot: "rgba(18, 26, 38, 0.68)",
+      blood: "#630712",
+      brightBlood: "#9e0e1e",
+      eyeGlow: "#75ecff",
+      vein: "rgba(20, 35, 58, 0.65)",
+      teeth: "#c8d0d8",
+    },
+    spiker: {
+      base: "#45394a",
+      bruise: "rgba(32, 14, 42, 0.62)",
+      rot: "rgba(22, 10, 28, 0.72)",
+      blood: "#6b0816",
+      brightBlood: "#a81026",
+      eyeGlow: "#d17dff",
+      vein: "rgba(45, 12, 52, 0.68)",
+      teeth: "#ded7c2",
+    },
+    hazmatVisor: {
+      base: "#171f26",
+      bruise: "rgba(10, 14, 18, 0.7)",
+      rot: "rgba(45, 55, 42, 0.45)",
+      blood: "#78060d",
+      brightBlood: "#b80d18",
+      eyeGlow: "#d4ff70",
+      vein: "rgba(255,255,255,0.28)",
+      teeth: "#c4bb95",
+    },
+  };
+  const pal = palettes[variant] || palettes.rotten;
+
+  // Base dead skin
+  ctx.fillStyle = pal.base;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Special cracked blood-smeared gas-mask visor for Hazmat
+  if (variant === "hazmatVisor") {
+    // Faint rotting face visible behind dark visor glass
+    ctx.fillStyle = "rgba(74, 88, 68, 0.48)";
+    ctx.beginPath();
+    ctx.ellipse(128, 128, 92, 98, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sunken dark eyes peering through glass
+    ctx.fillStyle = "#080b0d";
+    ctx.beginPath();
+    ctx.ellipse(82, 108, 26, 22, -0.1, 0, Math.PI * 2);
+    ctx.ellipse(174, 106, 24, 24, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.eyeGlow;
+    ctx.beginPath();
+    ctx.arc(82, 108, 6, 0, Math.PI * 2);
+    ctx.arc(174, 106, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shattered glass cracks
+    ctx.strokeStyle = "rgba(210, 235, 245, 0.72)";
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.2;
+      ctx.beginPath();
+      ctx.moveTo(164, 96);
+      ctx.lineTo(164 + Math.cos(a) * 110, 96 + Math.sin(a) * 110);
+      ctx.stroke();
+    }
+
+    // Dried blood smear splashed across visor
+    ctx.fillStyle = "rgba(135, 8, 15, 0.72)";
+    for (let i = 0; i < 14; i++) {
+      ctx.beginPath();
+      ctx.arc(40 + Math.random() * 170, 50 + Math.random() * 150, 6 + Math.random() * 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // Mottled decomposing skin blotches & bruises
+  for (let i = 0; i < 42; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const r = 12 + Math.random() * 34;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, i % 2 === 0 ? pal.bruise : pal.rot);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Dark necrotic veins crawling across forehead & cheeks
+  ctx.strokeStyle = pal.vein;
+  ctx.lineWidth = 2;
+  for (let v = 0; v < 12; v++) {
+    let vx = Math.random() * 256;
+    let vy = Math.random() * 180;
+    ctx.beginPath();
+    ctx.moveTo(vx, vy);
+    for (let s = 0; s < 5; s++) {
+      vx += (Math.random() - 0.5) * 34;
+      vy += (Math.random() - 0.3) * 28;
+      ctx.lineTo(vx, vy);
+    }
+    ctx.stroke();
+  }
+
+  // Heavy furrowed brow shadows & gaunt cheekbone hollows
+  ctx.fillStyle = "rgba(10, 8, 12, 0.55)";
+  ctx.beginPath();
+  ctx.ellipse(42, 152, 26, 40, 0.25, 0, Math.PI * 2);
+  ctx.ellipse(214, 152, 26, 40, -0.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Deep hollow blackened eye sockets (asymmetric & terrifying!)
+  const sockets = [
+    { x: 78, y: 98, rx: 32, ry: 26, rot: -0.16, pr: 5.5 },
+    { x: 178, y: 94, rx: 30, ry: 28, rot: 0.14, pr: 4.5 },
+  ];
+  if (variant === "bloater") {
+    sockets.push({ x: 128, y: 62, rx: 20, ry: 16, rot: 0, pr: 4.5 });
+  }
+  for (const sk of sockets) {
+    // Bruised outer socket halo
+    const halo = ctx.createRadialGradient(sk.x, sk.y, 10, sk.x, sk.y, sk.rx + 18);
+    halo.addColorStop(0, "rgba(18, 6, 10, 0.96)");
+    halo.addColorStop(0.6, "rgba(42, 12, 18, 0.65)");
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(sk.x, sk.y, sk.rx + 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pitch-black sunken socket
+    ctx.fillStyle = "#070406";
+    ctx.beginPath();
+    ctx.ellipse(sk.x, sk.y, sk.rx, sk.ry, sk.rot, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Unsettling tiny bloodshot milky eye + pinprick iris buried inside the dark socket
+    ctx.fillStyle = "rgba(120, 20, 24, 0.6)";
+    ctx.beginPath();
+    ctx.arc(sk.x, sk.y + 1, sk.pr + 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.eyeGlow;
+    ctx.beginPath();
+    ctx.arc(sk.x, sk.y + 1, sk.pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Torn rotting nasal cavity (dark exposed skull nose slit!)
+  ctx.fillStyle = "#0e0608";
+  ctx.beginPath();
+  ctx.moveTo(128, 114);
+  ctx.lineTo(114, 146);
+  ctx.lineTo(125, 142);
+  ctx.lineTo(128, 149);
+  ctx.lineTo(131, 142);
+  ctx.lineTo(142, 146);
+  ctx.closePath();
+  ctx.fill();
+
+  // Open rotting cheek wound exposing raw flesh & jawbone on right cheek
+  ctx.fillStyle = pal.blood;
+  ctx.beginPath();
+  ctx.ellipse(196, 166, 28, 18, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#1c0204";
+  ctx.beginPath();
+  ctx.ellipse(196, 166, 18, 10, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = pal.teeth;
+  ctx.fillRect(184, 162, 22, 6);
+
+  // Grotesque wide torn lipless mouth & screaming/grinning black jaw cavern
+  const mouthW = variant === "feral" ? 136 : 118;
+  const mouthH = variant === "feral" ? 56 : 46;
+  const mouthY = 194;
+
+  // Torn crimson gum & bloody lip shreds
+  ctx.fillStyle = pal.blood;
+  ctx.beginPath();
+  ctx.ellipse(128, mouthY, mouthW * 0.58, mouthH * 0.65, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pitch-black open mouth interior
+  ctx.fillStyle = "#090102";
+  ctx.beginPath();
+  ctx.ellipse(128, mouthY, mouthW * 0.48, mouthH * 0.48, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crooked, jagged decaying teeth (upper & lower rows with creepy missing gaps!)
+  for (let i = 0; i < 9; i++) {
+    if (i === 2 || i === 6) continue; // missing broken teeth!
+    const tx = 128 - mouthW * 0.4 + i * (mouthW * 0.1);
+    const tW = 8 + (i % 2) * 2;
+    const tH = 14 + (i % 3) * 4;
+    // Upper tooth
+    ctx.fillStyle = pal.teeth;
+    ctx.fillRect(tx, mouthY - mouthH * 0.44, tW, tH);
+    ctx.fillStyle = pal.blood;
+    ctx.fillRect(tx, mouthY - mouthH * 0.46, tW, 4);
+
+    // Lower jagged tooth
+    if (i !== 4) {
+      const bH = 12 + ((i + 1) % 3) * 4;
+      ctx.fillStyle = pal.teeth;
+      ctx.fillRect(tx + 2, mouthY + mouthH * 0.44 - bH, tW - 1, bH);
+      ctx.fillStyle = pal.blood;
+      ctx.fillRect(tx + 2, mouthY + mouthH * 0.41, tW - 1, 4);
+    }
+  }
+
+  // Dripping dried & fresh crimson blood / toxic bile running down chin & from eyes
+  ctx.fillStyle = pal.brightBlood;
+  for (let d = 0; d < 8; d++) {
+    const dx = 72 + d * 16 + (Math.random() - 0.5) * 6;
+    const dh = 16 + Math.random() * 44;
+    ctx.fillRect(dx, mouthY + 12, 4 + Math.random() * 3, dh);
+  }
+  // Blood tears dripping from one eye socket
+  ctx.fillStyle = pal.blood;
+  ctx.fillRect(74, 118, 5, 36);
+  ctx.fillRect(84, 120, 3, 24);
+
+  // Toxic oozing pustules for Bloater face
+  if (variant === "bloater") {
+    ctx.fillStyle = "#72ff66";
+    for (const [bx, by, br] of [[44, 72, 13], [212, 114, 16], [56, 158, 11], [156, 48, 10]]) {
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const FACE_MATS = {
+  rotten: new THREE.MeshStandardMaterial({ map: createRottingFaceTexture("rotten"), roughness: 0.75 }),
+  feral: new THREE.MeshStandardMaterial({ map: createRottingFaceTexture("feral"), roughness: 0.68 }),
+  bloater: new THREE.MeshStandardMaterial({ map: createRottingFaceTexture("bloater"), roughness: 0.62 }),
+  ashen: new THREE.MeshStandardMaterial({ map: createRottingFaceTexture("ashen"), roughness: 0.88 }),
+  frost: new THREE.MeshStandardMaterial({ map: createRottingFaceTexture("frost"), roughness: 0.72 }),
+  spiker: new THREE.MeshStandardMaterial({ map: createRottingFaceTexture("spiker"), roughness: 0.74 }),
+  hazmatVisor: new THREE.MeshStandardMaterial({ map: createRottingFaceTexture("hazmatVisor"), roughness: 0.32, metalness: 0.45 }),
+};
+
+/**
+ * Create a BoxGeometry head whose +Z front face displays the horrifying rotting zombie face texture!
+ */
+function createRottingHeadMesh(w, h, d, faceKey, sideMat, reg) {
+  const faceMat = FACE_MATS[faceKey] || FACE_MATS.rotten;
+  // BoxGeometry material order: [+X, -X, +Y, -Y, +Z (FRONT), -Z]
+  const mats = [sideMat, sideMat, sideMat, sideMat, faceMat, sideMat];
+  return reg(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats), "head");
+}
 
 const SHARED_GEOS = {
   hpBg: new THREE.PlaneGeometry(0.82, 0.1),
@@ -429,20 +845,8 @@ function buildWalkerModel(zombieRef) {
   headGroup.rotation.z = 0.14;
   torsoPivot.add(headGroup);
 
-  const cranium = reg(new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), SHARED_MATS.walkerSkin), "head");
-  cranium.scale.set(0.92, 1.05, 0.96);
+  const cranium = createRottingHeadMesh(0.36, 0.4, 0.36, "rotten", SHARED_MATS.walkerSkin, reg);
   headGroup.add(cranium);
-
-  const jaw = reg(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.16), SHARED_MATS.walkerSkin), "head");
-  jaw.position.set(0, -0.16, 0.06);
-  headGroup.add(jaw);
-
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.03), SHARED_MATS.walkerEye);
-  eyeL.position.set(-0.075, 0.03, 0.18);
-  headGroup.add(eyeL);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.075;
-  headGroup.add(eyeR);
 
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(-0.34, 0.58, 0.04);
@@ -537,18 +941,8 @@ function buildRunnerModel(zombieRef) {
   headGroup.rotation.x = -0.35;
   torsoPivot.add(headGroup);
 
-  const head = reg(new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.38, 6), SHARED_MATS.runnerSkin), "head");
-  head.rotation.x = Math.PI * 0.42;
+  const head = createRottingHeadMesh(0.32, 0.38, 0.34, "feral", SHARED_MATS.runnerSkin, reg);
   headGroup.add(head);
-
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.03, 0.03), SHARED_MATS.runnerEye);
-  eyeL.position.set(-0.065, 0.04, 0.13);
-  eyeL.rotation.z = -0.25;
-  headGroup.add(eyeL);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.065;
-  eyeR.rotation.z = 0.25;
-  headGroup.add(eyeR);
 
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(-0.24, 0.58, 0.04);
@@ -649,16 +1043,8 @@ function buildBloaterModel(zombieRef) {
   headGroup.position.set(0.06, 1.18, 0.12);
   torsoPivot.add(headGroup);
 
-  const head = reg(new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), SHARED_MATS.bloaterSkin), "head");
-  head.scale.set(1.12, 0.94, 1.0);
+  const head = createRottingHeadMesh(0.44, 0.42, 0.42, "bloater", SHARED_MATS.bloaterSkin, reg);
   headGroup.add(head);
-
-  const eyeOffsets = [[-0.08, 0.04, 0.2], [0.08, 0.02, 0.2], [0.0, 0.12, 0.19]];
-  for (const [ex, ey, ez] of eyeOffsets) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.03), SHARED_MATS.bloaterEye);
-    eye.position.set(ex, ey, ez);
-    headGroup.add(eye);
-  }
 
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(-0.52, 0.72, 0.04);
@@ -761,19 +1147,12 @@ function buildBruteModel(zombieRef) {
   headGroup.position.set(0, 1.24, 0.14);
   torsoPivot.add(headGroup);
 
-  const head = reg(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), SHARED_MATS.bruteSkin), "head");
+  const head = createRottingHeadMesh(0.44, 0.44, 0.44, "feral", SHARED_MATS.bruteSkin, reg);
   headGroup.add(head);
 
-  const helmet = reg(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.46), SHARED_MATS.bruteArmor), "head");
-  helmet.position.set(0, 0.14, -0.02);
+  const helmet = reg(new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.2, 0.48), SHARED_MATS.bruteArmor), "head");
+  helmet.position.set(0, 0.16, -0.02);
   headGroup.add(helmet);
-
-  const visorGlowL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.04), SHARED_MATS.bruteEye);
-  visorGlowL.position.set(-0.1, 0.02, 0.21);
-  headGroup.add(visorGlowL);
-  const visorGlowR = visorGlowL.clone();
-  visorGlowR.position.x = 0.1;
-  headGroup.add(visorGlowR);
 
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(-0.68, 0.86, 0.04);
@@ -842,6 +1221,464 @@ function buildBruteModel(zombieRef) {
   };
 }
 
+/**
+ * 5. CRAWLER: Permanently low ground-crawling zombie with torn dragging lower legs & long pulling arms!
+ */
+function buildCrawlerModel(zombieRef) {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 0.08;
+  bodyPivot.rotation.x = 1.24;
+  root.add(bodyPivot);
+
+  const { hitMeshes, byPart, flashTargets, reg } = makePartRegistry(zombieRef);
+
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.set(0, 0.78, 0);
+  bodyPivot.add(torsoPivot);
+
+  const chest = reg(new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.62, 0.28), SHARED_MATS.crawlerShirt), "body");
+  chest.position.set(0, 0.34, 0);
+  torsoPivot.add(chest);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.78, 0.12);
+  headGroup.rotation.x = -0.98; // Tilts head clearly upward so its rotting face stares straight at you!
+  torsoPivot.add(headGroup);
+
+  const head = createRottingHeadMesh(0.38, 0.38, 0.38, "rotten", SHARED_MATS.crawlerSkin, reg);
+  headGroup.add(head);
+
+  // Long muscular pulling arms reaching ahead
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.32, 0.54, 0.04);
+  torsoPivot.add(leftArmPivot);
+  const lArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.048, 0.66, 6), SHARED_MATS.crawlerSkin), "leftArm");
+  lArm.position.set(0, -0.26, 0.24);
+  lArm.rotation.x = -1.15;
+  leftArmPivot.add(lArm);
+  const lHand = buildZombieHand(SHARED_MATS.crawlerSkin, null, reg, "leftArm", 1.1, true);
+  lHand.handGroup.position.set(0, -0.44, 0.56);
+  leftArmPivot.add(lHand.handGroup);
+
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.32, 0.54, 0.04);
+  torsoPivot.add(rightArmPivot);
+  const rArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.048, 0.66, 6), SHARED_MATS.crawlerSkin), "rightArm");
+  rArm.position.set(0, -0.26, 0.24);
+  rArm.rotation.x = -1.15;
+  rightArmPivot.add(rArm);
+  const rHand = buildZombieHand(SHARED_MATS.crawlerSkin, null, reg, "rightArm", 1.1, true);
+  rHand.handGroup.position.set(0, -0.44, 0.56);
+  rightArmPivot.add(rHand.handGroup);
+
+  // Short tattered dragging leg stubs
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.14, 0.78, 0);
+  bodyPivot.add(leftLegPivot);
+  const lStub = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.36, 5), SHARED_MATS.stumpBlood), "leftLeg");
+  lStub.position.y = -0.18;
+  leftLegPivot.add(lStub);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.14, 0.78, 0);
+  bodyPivot.add(rightLegPivot);
+  const rStub = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.32, 5), SHARED_MATS.stumpBlood), "rightLeg");
+  rStub.position.y = -0.16;
+  rightLegPivot.add(rStub);
+
+  const stumps = attachStumpsToModel(torsoPivot, bodyPivot, {
+    headPos: new THREE.Vector3(0, 0.62, 0.05), headR: 0.095,
+    leftArmPos: new THREE.Vector3(-0.3, 0.54, 0.04), rightArmPos: new THREE.Vector3(0.3, 0.54, 0.04), armR: 0.075,
+    leftLegPos: new THREE.Vector3(-0.14, 0.76, 0), rightLegPos: new THREE.Vector3(0.14, 0.76, 0), legR: 0.08,
+  });
+
+  return {
+    root, bodyPivot, hitMeshes, byPart, flashTargets, stumps,
+    parts: {
+      torsoPivot, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot,
+      leftFingers: lHand.fingersPivot, rightFingers: rHand.fingersPivot,
+    },
+  };
+}
+
+/**
+ * 6. CAMO (Concrete Stalker): Blended dark asphalt/concrete silhouette with jagged rubble shoulders & dim slate eyes!
+ */
+function buildCamoModel(zombieRef) {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const { hitMeshes, byPart, flashTargets, reg } = makePartRegistry(zombieRef);
+
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.set(0, 0.84, 0);
+  torsoPivot.rotation.x = 0.28;
+  bodyPivot.add(torsoPivot);
+
+  const chest = reg(new THREE.Mesh(new THREE.DodecahedronGeometry(0.34, 0), SHARED_MATS.camoConcrete), "body");
+  chest.scale.set(0.95, 1.15, 0.7);
+  chest.position.set(0, 0.38, 0);
+  torsoPivot.add(chest);
+
+  // Rubble-like jagged camouflage crust on shoulders
+  const rockL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), SHARED_MATS.camoAsphalt);
+  rockL.position.set(-0.3, 0.62, -0.05);
+  torsoPivot.add(rockL);
+  const rockR = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15, 0), SHARED_MATS.camoConcrete);
+  rockR.position.set(0.28, 0.58, -0.06);
+  torsoPivot.add(rockR);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.82, 0.06);
+  torsoPivot.add(headGroup);
+
+  const head = createRottingHeadMesh(0.35, 0.38, 0.35, "ashen", SHARED_MATS.camoAsphalt, reg);
+  headGroup.add(head);
+
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.32, 0.56, 0.02);
+  torsoPivot.add(leftArmPivot);
+  const lArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.052, 0.64, 6), SHARED_MATS.camoConcrete), "leftArm");
+  lArm.position.set(0, -0.22, 0.24);
+  lArm.rotation.x = -1.15;
+  leftArmPivot.add(lArm);
+  const lHand = buildZombieHand(SHARED_MATS.camoAsphalt, null, reg, "leftArm", 1.0, false);
+  lHand.handGroup.position.set(0, -0.35, 0.55);
+  leftArmPivot.add(lHand.handGroup);
+
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.32, 0.56, 0.02);
+  torsoPivot.add(rightArmPivot);
+  const rArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.052, 0.64, 6), SHARED_MATS.camoConcrete), "rightArm");
+  rArm.position.set(0, -0.22, 0.24);
+  rArm.rotation.x = -1.15;
+  rightArmPivot.add(rArm);
+  const rHand = buildZombieHand(SHARED_MATS.camoAsphalt, null, reg, "rightArm", 1.0, false);
+  rHand.handGroup.position.set(0, -0.35, 0.55);
+  rightArmPivot.add(rHand.handGroup);
+
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.15, 0.84, 0);
+  bodyPivot.add(leftLegPivot);
+  const lLeg = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.072, 0.84, 6), SHARED_MATS.camoAsphalt), "leftLeg");
+  lLeg.position.y = -0.42;
+  leftLegPivot.add(lLeg);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.15, 0.84, 0);
+  bodyPivot.add(rightLegPivot);
+  const rLeg = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.072, 0.84, 6), SHARED_MATS.camoAsphalt), "rightLeg");
+  rLeg.position.y = -0.42;
+  rightLegPivot.add(rLeg);
+
+  const stumps = attachStumpsToModel(torsoPivot, bodyPivot, {
+    headPos: new THREE.Vector3(0, 0.68, 0.04), headR: 0.1,
+    leftArmPos: new THREE.Vector3(-0.3, 0.56, 0.02), rightArmPos: new THREE.Vector3(0.3, 0.56, 0.02), armR: 0.075,
+    leftLegPos: new THREE.Vector3(-0.15, 0.82, 0), rightLegPos: new THREE.Vector3(0.15, 0.82, 0), legR: 0.09,
+  });
+
+  return {
+    root, bodyPivot, hitMeshes, byPart, flashTargets, stumps,
+    parts: {
+      torsoPivot, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot,
+      leftFingers: lHand.fingersPivot, rightFingers: rHand.fingersPivot,
+    },
+  };
+}
+
+/**
+ * 7. DROPPER (Sky Ambush Leaper): Plummets from the night sky with shredded wing-like coat & icy blue eyes!
+ */
+function buildDropperModel(zombieRef) {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const { hitMeshes, byPart, flashTargets, reg } = makePartRegistry(zombieRef);
+
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.set(0, 0.86, 0);
+  torsoPivot.rotation.x = 0.34;
+  bodyPivot.add(torsoPivot);
+
+  const chest = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.66, 6), SHARED_MATS.dropperCoat), "body");
+  chest.position.set(0, 0.34, 0);
+  torsoPivot.add(chest);
+
+  // Shredded cape/wing strips fluttering behind
+  const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.04), SHARED_MATS.dropperCoat);
+  wingL.position.set(-0.32, 0.42, -0.18);
+  wingL.rotation.set(0.2, -0.45, 0.3);
+  torsoPivot.add(wingL);
+  const wingR = wingL.clone();
+  wingR.position.x = 0.32;
+  wingR.rotation.set(0.2, 0.45, -0.3);
+  torsoPivot.add(wingR);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.78, 0.09);
+  torsoPivot.add(headGroup);
+
+  const head = createRottingHeadMesh(0.34, 0.38, 0.34, "frost", SHARED_MATS.dropperSkin, reg);
+  headGroup.add(head);
+
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.3, 0.58, 0.04);
+  torsoPivot.add(leftArmPivot);
+  const lArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.044, 0.68, 6), SHARED_MATS.dropperSkin), "leftArm");
+  lArm.position.set(-0.04, -0.26, 0.22);
+  lArm.rotation.x = -0.95;
+  leftArmPivot.add(lArm);
+  const lHand = buildZombieHand(SHARED_MATS.dropperSkin, SHARED_MATS.runnerClaw, reg, "leftArm", 1.05, true);
+  lHand.handGroup.position.set(-0.05, -0.46, 0.5);
+  lHand.handGroup.rotation.x = 0.35;
+  leftArmPivot.add(lHand.handGroup);
+
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.3, 0.58, 0.04);
+  torsoPivot.add(rightArmPivot);
+  const rArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.044, 0.68, 6), SHARED_MATS.dropperSkin), "rightArm");
+  rArm.position.set(0.04, -0.26, 0.22);
+  rArm.rotation.x = -0.95;
+  rightArmPivot.add(rArm);
+  const rHand = buildZombieHand(SHARED_MATS.dropperSkin, SHARED_MATS.runnerClaw, reg, "rightArm", 1.05, true);
+  rHand.handGroup.position.set(0.05, -0.46, 0.5);
+  rHand.handGroup.rotation.x = 0.35;
+  rightArmPivot.add(rHand.handGroup);
+
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.14, 0.86, 0);
+  bodyPivot.add(leftLegPivot);
+  const lLeg = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.06, 0.86, 6), SHARED_MATS.dropperPants), "leftLeg");
+  lLeg.position.y = -0.43;
+  leftLegPivot.add(lLeg);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.14, 0.86, 0);
+  bodyPivot.add(rightLegPivot);
+  const rLeg = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.06, 0.86, 6), SHARED_MATS.dropperPants), "rightLeg");
+  rLeg.position.y = -0.43;
+  rightLegPivot.add(rLeg);
+
+  const stumps = attachStumpsToModel(torsoPivot, bodyPivot, {
+    headPos: new THREE.Vector3(0, 0.66, 0.06), headR: 0.095,
+    leftArmPos: new THREE.Vector3(-0.28, 0.58, 0.04), rightArmPos: new THREE.Vector3(0.28, 0.58, 0.04), armR: 0.07,
+    leftLegPos: new THREE.Vector3(-0.14, 0.84, 0), rightLegPos: new THREE.Vector3(0.14, 0.84, 0), legR: 0.08,
+  });
+
+  return {
+    root, bodyPivot, hitMeshes, byPart, flashTargets, stumps,
+    parts: {
+      torsoPivot, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot,
+      leftFingers: lHand.fingersPivot, rightFingers: rHand.fingersPivot,
+    },
+  };
+}
+
+/**
+ * 8. SPIKER (Tall Bone-Spiked Freak): Elongated ~2.25m gaunt silhouette covered in protruding pale bone spikes!
+ */
+function buildSpikerModel(zombieRef) {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const { hitMeshes, byPart, flashTargets, reg } = makePartRegistry(zombieRef);
+
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.set(0, 1.08, 0);
+  bodyPivot.add(torsoPivot);
+
+  const chest = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.14, 0.86, 6), SHARED_MATS.spikerSkin), "body");
+  chest.position.set(0, 0.44, 0);
+  torsoPivot.add(chest);
+
+  // Crown of jagged bone spikes jutting out from shoulders & chest
+  const spikeCoords = [
+    [-0.28, 0.82, 0, 0.2, 0.7],
+    [0.28, 0.82, 0, 0.2, -0.7],
+    [-0.22, 0.6, -0.16, -0.9, 0.4],
+    [0.22, 0.6, -0.16, -0.9, -0.4],
+    [0, 0.72, -0.2, -1.1, 0],
+    [0, 0.46, 0.16, 1.1, 0],
+  ];
+  for (const [sx, sy, sz, rx, rz] of spikeCoords) {
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.34, 4), SHARED_MATS.bone);
+    sp.position.set(sx, sy, sz);
+    sp.rotation.set(rx, 0, rz);
+    torsoPivot.add(sp);
+  }
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.02, 0.05);
+  torsoPivot.add(headGroup);
+
+  const head = createRottingHeadMesh(0.3, 0.42, 0.32, "spiker", SHARED_MATS.spikerSkin, reg);
+  headGroup.add(head);
+
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.28, 4), SHARED_MATS.bone);
+  horn.position.set(0, 0.3, -0.02);
+  headGroup.add(horn);
+
+  // Very long spindly spiked arms
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.26, 0.76, 0.02);
+  torsoPivot.add(leftArmPivot);
+  const lArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.86, 5), SHARED_MATS.spikerSkin), "leftArm");
+  lArm.position.set(0, -0.34, 0.26);
+  lArm.rotation.x = -0.88;
+  leftArmPivot.add(lArm);
+  const lHand = buildZombieHand(SHARED_MATS.spikerSkin, SHARED_MATS.bone, reg, "leftArm", 1.15, true);
+  lHand.handGroup.position.set(0, -0.6, 0.58);
+  leftArmPivot.add(lHand.handGroup);
+
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.26, 0.76, 0.02);
+  torsoPivot.add(rightArmPivot);
+  const rArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.86, 5), SHARED_MATS.spikerSkin), "rightArm");
+  rArm.position.set(0, -0.34, 0.26);
+  rArm.rotation.x = -0.88;
+  rightArmPivot.add(rArm);
+  const rHand = buildZombieHand(SHARED_MATS.spikerSkin, SHARED_MATS.bone, reg, "rightArm", 1.15, true);
+  rHand.handGroup.position.set(0, -0.6, 0.58);
+  rightArmPivot.add(rHand.handGroup);
+
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.14, 1.08, 0);
+  bodyPivot.add(leftLegPivot);
+  const lLeg = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.048, 1.08, 5), SHARED_MATS.spikerSkin), "leftLeg");
+  lLeg.position.y = -0.54;
+  leftLegPivot.add(lLeg);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.14, 1.08, 0);
+  bodyPivot.add(rightLegPivot);
+  const rLeg = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.048, 1.08, 5), SHARED_MATS.spikerSkin), "rightLeg");
+  rLeg.position.y = -0.54;
+  rightLegPivot.add(rLeg);
+
+  const stumps = attachStumpsToModel(torsoPivot, bodyPivot, {
+    headPos: new THREE.Vector3(0, 0.88, 0.04), headR: 0.09,
+    leftArmPos: new THREE.Vector3(-0.24, 0.76, 0.02), rightArmPos: new THREE.Vector3(0.24, 0.76, 0.02), armR: 0.065,
+    leftLegPos: new THREE.Vector3(-0.14, 1.06, 0), rightLegPos: new THREE.Vector3(0.14, 1.06, 0), legR: 0.075,
+  });
+
+  return {
+    root, bodyPivot, hitMeshes, byPart, flashTargets, stumps,
+    parts: {
+      torsoPivot, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot,
+      leftFingers: lHand.fingersPivot, rightFingers: rHand.fingersPivot,
+    },
+  };
+}
+
+/**
+ * 9. HAZMAT (Infected Quarantine Worker): Weathered yellow hazmat suit, gas-mask hood & glowing bio tank!
+ */
+function buildHazmatModel(zombieRef) {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const { hitMeshes, byPart, flashTargets, reg } = makePartRegistry(zombieRef);
+
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.set(0, 0.86, 0);
+  torsoPivot.rotation.x = 0.14;
+  bodyPivot.add(torsoPivot);
+
+  const suit = reg(new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.7, 0.34), SHARED_MATS.hazmatSuit), "body");
+  suit.position.set(0, 0.38, 0);
+  torsoPivot.add(suit);
+
+  // Oxygen/Bio backpack tank on back
+  const pack = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.52, 7), SHARED_MATS.hazmatDark);
+  pack.position.set(-0.1, 0.42, -0.25);
+  torsoPivot.add(pack);
+  const pack2 = pack.clone();
+  pack2.position.x = 0.1;
+  torsoPivot.add(pack2);
+  const tankGlow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.06), SHARED_MATS.hazmatTank);
+  tankGlow.position.set(0, 0.52, -0.34);
+  torsoPivot.add(tankGlow);
+
+  // Hooded gas-mask head
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.88, 0.04);
+  torsoPivot.add(headGroup);
+
+  const hood = reg(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.4, 0.38), SHARED_MATS.hazmatSuit), "head");
+  headGroup.add(hood);
+
+  const visor = reg(new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.24, 0.06), [
+    SHARED_MATS.hazmatDark,
+    SHARED_MATS.hazmatDark,
+    SHARED_MATS.hazmatDark,
+    SHARED_MATS.hazmatDark,
+    FACE_MATS.hazmatVisor,
+    SHARED_MATS.hazmatDark,
+  ]), "head");
+  visor.position.set(0, 0.04, 0.18);
+  headGroup.add(visor);
+
+  const maskSnout = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 6), SHARED_MATS.hazmatDark);
+  maskSnout.rotation.x = Math.PI / 2;
+  maskSnout.position.set(0, -0.1, 0.22);
+  headGroup.add(maskSnout);
+
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.37, 0.6, 0.03);
+  torsoPivot.add(leftArmPivot);
+  const lArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.076, 0.62, 6), SHARED_MATS.hazmatSuit), "leftArm");
+  lArm.position.set(0, -0.22, 0.22);
+  lArm.rotation.x = -1.1;
+  leftArmPivot.add(lArm);
+  const lHand = buildZombieHand(SHARED_MATS.hazmatDark, SHARED_MATS.hazmatDark, reg, "leftArm", 1.1, false);
+  lHand.handGroup.position.set(0, -0.34, 0.52);
+  leftArmPivot.add(lHand.handGroup);
+
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.37, 0.6, 0.03);
+  torsoPivot.add(rightArmPivot);
+  const rArm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.076, 0.62, 6), SHARED_MATS.hazmatSuit), "rightArm");
+  rArm.position.set(0, -0.22, 0.22);
+  rArm.rotation.x = -1.1;
+  rightArmPivot.add(rArm);
+  const rHand = buildZombieHand(SHARED_MATS.hazmatDark, SHARED_MATS.hazmatDark, reg, "rightArm", 1.1, false);
+  rHand.handGroup.position.set(0, -0.34, 0.52);
+  rightArmPivot.add(rHand.handGroup);
+
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.16, 0.86, 0);
+  bodyPivot.add(leftLegPivot);
+  const lLeg = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.86, 6), SHARED_MATS.hazmatSuit), "leftLeg");
+  lLeg.position.y = -0.43;
+  leftLegPivot.add(lLeg);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.16, 0.86, 0);
+  bodyPivot.add(rightLegPivot);
+  const rLeg = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.86, 6), SHARED_MATS.hazmatSuit), "rightLeg");
+  rLeg.position.y = -0.43;
+  rightLegPivot.add(rLeg);
+
+  const stumps = attachStumpsToModel(torsoPivot, bodyPivot, {
+    headPos: new THREE.Vector3(0, 0.74, 0.04), headR: 0.115,
+    leftArmPos: new THREE.Vector3(-0.34, 0.6, 0.03), rightArmPos: new THREE.Vector3(0.34, 0.6, 0.03), armR: 0.09,
+    leftLegPos: new THREE.Vector3(-0.16, 0.84, 0), rightLegPos: new THREE.Vector3(0.16, 0.84, 0), legR: 0.105,
+  });
+
+  return {
+    root, bodyPivot, hitMeshes, byPart, flashTargets, stumps,
+    parts: {
+      torsoPivot, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot,
+      leftFingers: lHand.fingersPivot, rightFingers: rHand.fingersPivot,
+    },
+  };
+}
+
 function createZombieModel(typeKey, zombieRef) {
   switch (typeKey) {
     case "runner":
@@ -850,6 +1687,16 @@ function createZombieModel(typeKey, zombieRef) {
       return buildBloaterModel(zombieRef);
     case "brute":
       return buildBruteModel(zombieRef);
+    case "crawler":
+      return buildCrawlerModel(zombieRef);
+    case "camo":
+      return buildCamoModel(zombieRef);
+    case "dropper":
+      return buildDropperModel(zombieRef);
+    case "spiker":
+      return buildSpikerModel(zombieRef);
+    case "hazmat":
+      return buildHazmatModel(zombieRef);
     case "walker":
     default:
       return buildWalkerModel(zombieRef);
@@ -955,11 +1802,18 @@ export class ZombieManager {
     this._tmpVec = new THREE.Vector3();
     this._hitMeshesCache = [];
 
+    this.zombiesById = new Map();
+    this.pickupsById = new Map();
+    this.nextZombieId = 1;
+    this.nextPickupId = 1;
+    this.onNetEvent = null;
+
     this.wave = 1;
     this.toSpawn = 0;
     this.spawnTimer = 0;
     this.waveCooldown = 0;
     this.groanTimer = 2.5;
+    this.whisperTimer = 1.2;
   }
 
   reset() {
@@ -975,6 +1829,10 @@ export class ZombieManager {
 
     this.zombies.length = 0;
     this.pickups.length = 0;
+    this.zombiesById.clear();
+    this.pickupsById.clear();
+    this.nextZombieId = 1;
+    this.nextPickupId = 1;
     this.groundDecals.length = 0;
     this.explosionBursts.length = 0;
     this.goreDebris.length = 0;
@@ -986,11 +1844,13 @@ export class ZombieManager {
     this.spawnTimer = 0;
     this.waveCooldown = 0;
     this.groanTimer = 2.0;
+    this.whisperTimer = 1.0;
   }
 
-  startWave(waveNum, onWaveBanner) {
+  startWave(waveNum, onWaveBanner, playerCount = 1) {
     this.wave = waveNum;
-    this.toSpawn = 6 + waveNum * 4;
+    const baseCount = 6 + waveNum * 4;
+    this.toSpawn = Math.round(baseCount * (1 + Math.max(0, playerCount - 1) * 0.45));
     this.spawnTimer = 0.6;
     this.waveCooldown = 0;
     this.audio.playWaveHorn();
@@ -1020,39 +1880,58 @@ export class ZombieManager {
 
   _pickTypeForWave() {
     const r = Math.random();
-    if (this.wave >= 3 && r < Math.min(0.22, 0.08 + this.wave * 0.025)) return "brute";
-    if (this.wave >= 2 && r < Math.min(0.42, 0.24 + this.wave * 0.03)) return "bloater";
-    if (this.wave >= 2 && r < Math.min(0.72, 0.52 + this.wave * 0.03)) return "runner";
     if (this.wave === 1) {
-      if (r < 0.22) return "runner";
-      if (r < 0.34) return "bloater";
+      // Showcase classic + new crawler, camo & occasional sky-dropper right in Wave 1!
+      if (r < 0.14) return "crawler";
+      if (r < 0.26) return "camo";
+      if (r < 0.36) return "dropper";
+      if (r < 0.48) return "runner";
+      if (r < 0.58) return "hazmat";
+      if (r < 0.66) return "bloater";
+      return "walker";
     }
+    if (this.wave === 2) {
+      if (r < 0.13) return "crawler";
+      if (r < 0.25) return "camo";
+      if (r < 0.37) return "dropper";
+      if (r < 0.49) return "spiker";
+      if (r < 0.6) return "hazmat";
+      if (r < 0.72) return "bloater";
+      if (r < 0.86) return "runner";
+      return "walker";
+    }
+    // Wave 3+: full 9-species horde!
+    if (r < 0.11) return "brute";
+    if (r < 0.22) return "spiker";
+    if (r < 0.34) return "dropper";
+    if (r < 0.46) return "camo";
+    if (r < 0.58) return "crawler";
+    if (r < 0.69) return "hazmat";
+    if (r < 0.79) return "bloater";
+    if (r < 0.9) return "runner";
     return "walker";
   }
 
-  _spawnOne(playerPos) {
-    const candidates = this.world.spawnPoints.filter(
-      (pt) => pt.distanceToSquared(playerPos) > 16 * 16
-    );
-    const pool = candidates.length > 0 ? candidates : this.world.spawnPoints;
-    const base = pool[Math.floor(Math.random() * pool.length)];
-
-    const typeKey = this._pickTypeForWave();
-    const cfg = ZOMBIE_TYPES[typeKey];
-
+  _createZombieEntity(typeKey, id, spawnX, spawnZ, hpOverride = null, maxHpOverride = null, spawnY = 0) {
+    const cfg = ZOMBIE_TYPES[typeKey] || ZOMBIE_TYPES.walker;
     const hpScale = 1 + (this.wave - 1) * 0.1;
     const speedScale = 1 + Math.min(0.35, (this.wave - 1) * 0.04);
     const baseLimbHp = Math.round(cfg.limbHp * (1 + (this.wave - 1) * 0.06));
+    const maxHp = maxHpOverride || Math.round(cfg.hp * hpScale);
 
     const zombie = {
+      id,
       type: typeKey,
       label: cfg.label,
       bloodColor: cfg.bloodColor,
       limbMatKey: cfg.limbMatKey,
       legMatKey: cfg.legMatKey,
       explosive: !!cfg.explosive,
-      hp: Math.round(cfg.hp * hpScale),
-      maxHp: Math.round(cfg.hp * hpScale),
+      inherentCrawler: !!cfg.inherentCrawler,
+      zigzag: !!cfg.zigzag,
+      highDropRate: !!cfg.highDropRate,
+      hp: hpOverride != null ? hpOverride : maxHp,
+      maxHp,
       baseSpeed: cfg.speed * speedScale * (0.92 + Math.random() * 0.16),
       speed: cfg.speed * speedScale * (0.92 + Math.random() * 0.16),
       baseDamage: cfg.damage,
@@ -1069,14 +1948,15 @@ export class ZombieManager {
       flinch: 0,
       knockdownState: "none",
       knockdownTimer: 0,
+      fallingFromSky: spawnY > 0.5,
+      fallVelY: 0,
+      landRecoverTimer: 0,
       grabAnim: 0,
       animTime: Math.random() * Math.PI * 2,
       knockback: new THREE.Vector3(),
-      position: new THREE.Vector3(
-        base.x + (Math.random() - 0.5) * 3.5,
-        0,
-        base.z + (Math.random() - 0.5) * 3.5
-      ),
+      position: new THREE.Vector3(spawnX, spawnY, spawnZ),
+      targetPos: new THREE.Vector3(spawnX, spawnY, spawnZ),
+      targetRotY: 0,
       limbHp: {
         leftArm: baseLimbHp,
         rightArm: baseLimbHp,
@@ -1118,6 +1998,41 @@ export class ZombieManager {
     zombie.mesh.position.copy(zombie.position);
     this.scene.add(zombie.mesh);
     this.zombies.push(zombie);
+    this.zombiesById.set(id, zombie);
+    return zombie;
+  }
+
+  _spawnOne(playerPos) {
+    const typeKey = this._pickTypeForWave();
+    const cfg = ZOMBIE_TYPES[typeKey];
+    const id = this.nextZombieId++;
+
+    // Sky-Dropper spawns 18-23m UP IN THE SKY near the player & plummets down!
+    if (cfg && cfg.skyDrop) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 5.5 + Math.random() * 7.5;
+      const sx = Math.max(-28, Math.min(28, playerPos.x + Math.cos(angle) * dist));
+      const sz = Math.max(-28, Math.min(28, playerPos.z + Math.sin(angle) * dist));
+      const dropPos = new THREE.Vector3(sx, 0, sz);
+      resolveCircleObstacles(dropPos, cfg.radius + 0.3, this.world.obstacles);
+      return this._createZombieEntity(typeKey, id, dropPos.x, dropPos.z, null, null, 18 + Math.random() * 5);
+    }
+
+    const candidates = this.world.spawnPoints.filter(
+      (pt) => pt.distanceToSquared(playerPos) > 16 * 16
+    );
+    const pool = candidates.length > 0 ? candidates : this.world.spawnPoints;
+    const base = pool[Math.floor(Math.random() * pool.length)];
+
+    return this._createZombieEntity(
+      typeKey,
+      id,
+      base.x + (Math.random() - 0.5) * 3.5,
+      base.z + (Math.random() - 0.5) * 3.5,
+      null,
+      null,
+      0
+    );
   }
 
   _setZombieFlash(zombie, active) {
@@ -1187,10 +2102,13 @@ export class ZombieManager {
       z.hitFlash = 0.12;
       this._setZombieFlash(z, true);
 
-      const isCrawler = z.severed.leftLeg && z.severed.rightLeg;
-      if (!isCrawler) {
+      const isCrawler = z.inherentCrawler || (z.severed.leftLeg && z.severed.rightLeg);
+      if (!isCrawler && !z.fallingFromSky) {
         z.knockdownState = "falling";
         z.knockdownTimer = z.type === "brute" ? 0.25 : 0.32;
+        if (this.onNetEvent) {
+          this.onNetEvent({ kind: "kick", zId: z.id });
+        }
       }
 
       const dmgRes = this.damageZombie(z, 16, "body", pushDir, null, false, false);
@@ -1355,6 +2273,15 @@ export class ZombieManager {
     this._spawnGroundDecal(zombie.position.x, zombie.position.z, zombie.explosive, 1.35);
     this.audio.playDismember(false);
 
+    if (this.onNetEvent) {
+      this.onNetEvent({
+        kind: "sever",
+        zId: zombie.id,
+        part,
+        dir: [Number(hitDir.x.toFixed(2)), 0, Number(hitDir.z.toFixed(2))],
+      });
+    }
+
     const lostArms = (zombie.severed.leftArm ? 1 : 0) + (zombie.severed.rightArm ? 1 : 0);
     const lostLegs = (zombie.severed.leftLeg ? 1 : 0) + (zombie.severed.rightLeg ? 1 : 0);
 
@@ -1393,6 +2320,9 @@ export class ZombieManager {
 
     this._spawnGroundDecal(zombie.position.x, zombie.position.z, zombie.explosive, 1.85);
     this.audio.playDismember(true);
+    if (this.onNetEvent) {
+      this.onNetEvent({ kind: "headPop", zId: zombie.id });
+    }
   }
 
   _spawnGroundDecal(x, z, isAcid = false, size = 1.15) {
@@ -1434,6 +2364,14 @@ export class ZombieManager {
     this._spawnGroundDecal(pos.x, pos.z, true, 2.9);
     this._spawnGoreChunks(pos, true, 7, false);
     if (this.audio.playExplosion) this.audio.playExplosion();
+    if (this.onNetEvent) {
+      this.onNetEvent({
+        kind: "explode",
+        zId: sourceZombie.id,
+        x: Number(pos.x.toFixed(2)),
+        z: Number(pos.z.toFixed(2)),
+      });
+    }
 
     const blastRadius = 4.6;
     const splashKills = [];
@@ -1454,6 +2392,49 @@ export class ZombieManager {
     return splashKills;
   }
 
+  /**
+   * Massive Fuel Barrel Explosion: blasts & violently dismembers all zombies inside blast radius!
+   */
+  explodeAtPosition(origin, blastRadius = 7.4, maxDamage = 320) {
+    const killedZombies = [];
+    let hitCount = 0;
+
+    for (let i = 0; i < this.zombies.length; i++) {
+      const z = this.zombies[i];
+      if (!z.alive) continue;
+      const dx = z.position.x - origin.x;
+      const dz = z.position.z - origin.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > blastRadius) continue;
+
+      hitCount += 1;
+      const falloff = 1 - dist / blastRadius;
+      const dmg = Math.round(maxDamage * (0.38 + 0.62 * falloff));
+      const pushDir = dist > 0.05 ? new THREE.Vector3(dx / dist, 0, dz / dist) : new THREE.Vector3(1, 0, 0);
+
+      // Strong fiery blast launch
+      z.knockback.addScaledVector(pushDir, 7.5 + falloff * 6.5);
+
+      // Randomly blow off a limb or head in close-range explosions!
+      const blastParts = ["leftArm", "rightArm", "leftLeg", "rightLeg", "head"];
+      const hitPart = falloff > 0.35 ? blastParts[Math.floor(Math.random() * blastParts.length)] : "body";
+
+      const res = this.damageZombie(z, dmg, hitPart, pushDir, null, false, false);
+      if (res.killed) {
+        killedZombies.push(z);
+      } else if (!z.inherentCrawler && !z.fallingFromSky) {
+        // Survivors get blown flat onto the ground!
+        z.knockdownState = "falling";
+        z.knockdownTimer = 0.28;
+      }
+      if (res.splashKills && res.splashKills.length > 0) {
+        killedZombies.push(...res.splashKills);
+      }
+    }
+
+    return { killedZombies, hitCount };
+  }
+
   damageZombie(zombie, amount, part, hitDir, hitInfo = null, fromBlast = false, isSlash = false) {
     if (!zombie.alive) return { killed: false, splashKills: [], severedPart: null, headExploded: false };
 
@@ -1462,6 +2443,19 @@ export class ZombieManager {
 
     if (hitInfo && hitInfo.object && hitInfo.point) {
       this._attachBodyWound(zombie, hitInfo.object, hitInfo.point, hitInfo.face, part, isSlash);
+      if (this.onNetEvent) {
+        this.onNetEvent({
+          kind: "wound",
+          zId: zombie.id,
+          part,
+          isSlash,
+          pt: [
+            Number(hitInfo.point.x.toFixed(2)),
+            Number(hitInfo.point.y.toFixed(2)),
+            Number(hitInfo.point.z.toFixed(2)),
+          ],
+        });
+      }
     }
 
     zombie.hp -= amount;
@@ -1482,10 +2476,11 @@ export class ZombieManager {
     }
 
     const allLimbsGone =
-      zombie.severed.leftArm &&
-      zombie.severed.rightArm &&
-      zombie.severed.leftLeg &&
-      zombie.severed.rightLeg;
+      (zombie.inherentCrawler && zombie.severed.leftArm && zombie.severed.rightArm) ||
+      (zombie.severed.leftArm &&
+        zombie.severed.rightArm &&
+        zombie.severed.leftLeg &&
+        zombie.severed.rightLeg);
     if (allLimbsGone && zombie.hp > 0) zombie.hp = 0;
 
     zombie.hpBar.group.visible = zombie.hp > 0;
@@ -1515,7 +2510,7 @@ export class ZombieManager {
       }
 
       this._spawnGroundDecal(zombie.position.x, zombie.position.z, zombie.explosive, 1.55);
-      this._maybeSpawnPickup(zombie.position);
+      this._maybeSpawnPickup(zombie.position, zombie.highDropRate ? 0.72 : 0.34);
 
       let splashKills = [];
       if (zombie.explosive && !fromBlast) {
@@ -1527,33 +2522,535 @@ export class ZombieManager {
     return { killed: false, splashKills: [], severedPart, headExploded };
   }
 
-  _maybeSpawnPickup(pos) {
+  _maybeSpawnPickup(pos, dropChance = 0.34) {
     const roll = Math.random();
-    if (roll > 0.34) return;
-    const kind = roll < 0.14 ? "medkit" : "ammo";
-    const mesh = createPickupMesh(kind);
-    mesh.position.set(pos.x, 0.45, pos.z);
-    this.scene.add(mesh);
-    this.pickups.push({
-      kind,
-      mesh,
-      position: new THREE.Vector3(pos.x, 0.45, pos.z),
-      life: 24,
-      phase: Math.random() * Math.PI * 2,
-    });
+    if (roll > dropChance) return;
+    const kind = roll < dropChance * 0.42 ? "medkit" : "ammo";
+    const id = this.nextPickupId++;
+    this.spawnPickup(id, kind, pos.x, pos.z);
+    if (this.onNetEvent) {
+      this.onNetEvent({
+        kind: "pickupSpawn",
+        id,
+        pType: kind,
+        x: Number(pos.x.toFixed(2)),
+        z: Number(pos.z.toFixed(2)),
+      });
+    }
   }
 
-  update(dt, elapsed, player, weapon, camera, callbacks) {
-    // Spawn cadence (capped at 20 concurrent zombies for consistently smooth FPS)
+  spawnPickup(id, kind, x, z) {
+    if (this.pickupsById.has(id)) return;
+    const mesh = createPickupMesh(kind);
+    mesh.position.set(x, 0.45, z);
+    this.scene.add(mesh);
+    const p = {
+      id,
+      kind,
+      mesh,
+      position: new THREE.Vector3(x, 0.45, z),
+      life: 26,
+      phase: Math.random() * Math.PI * 2,
+    };
+    this.pickups.push(p);
+    this.pickupsById.set(id, p);
+  }
+
+  removePickupById(id) {
+    const p = this.pickupsById.get(id);
+    if (!p) return null;
+    this.pickupsById.delete(id);
+    const idx = this.pickups.indexOf(p);
+    if (idx >= 0) this.pickups.splice(idx, 1);
+    this.scene.remove(p.mesh);
+    return p;
+  }
+
+  exportPickups() {
+    return this.pickups.map((p) => ({
+      id: p.id,
+      pType: p.kind,
+      x: Number(p.position.x.toFixed(2)),
+      z: Number(p.position.z.toFixed(2)),
+    }));
+  }
+
+  exportSnapshot() {
+    const list = [];
+    for (let i = 0; i < this.zombies.length; i++) {
+      const z = this.zombies[i];
+      if (!z.alive) continue;
+      const sev =
+        (z.severed.head ? 1 : 0) |
+        (z.severed.leftArm ? 2 : 0) |
+        (z.severed.rightArm ? 4 : 0) |
+        (z.severed.leftLeg ? 8 : 0) |
+        (z.severed.rightLeg ? 16 : 0);
+      const kdCode =
+        z.knockdownState === "falling"
+          ? 1
+          : z.knockdownState === "down"
+            ? 2
+            : z.knockdownState === "gettingUp"
+              ? 3
+              : 0;
+      list.push({
+        id: z.id,
+        t: z.type,
+        x: Number(z.position.x.toFixed(2)),
+        y: Number(z.position.y.toFixed(2)),
+        z: Number(z.position.z.toFixed(2)),
+        ry: Number(z.mesh.rotation.y.toFixed(2)),
+        hp: Math.max(0, Math.round(z.hp)),
+        mhp: z.maxHp,
+        kd: kdCode,
+        sev,
+      });
+    }
+    return {
+      wave: this.wave,
+      toSpawn: this.toSpawn,
+      zombies: list,
+    };
+  }
+
+  applyHostClientHit(msg) {
+    const z = this.zombiesById.get(msg.zId);
+    if (!z || !z.alive) return null;
+    const part = msg.part || "body";
+    const partMeshes = z.byPart[part] && z.byPart[part].length > 0 ? z.byPart[part] : z.byPart.body;
+    const hitObj = partMeshes && partMeshes[0] ? partMeshes[0] : z.hitMeshes[0];
+    const dir = new THREE.Vector3(msg.dir?.[0] || 0, msg.dir?.[1] || 0, msg.dir?.[2] || -1).normalize();
+    const hitPoint = msg.pt ? new THREE.Vector3(msg.pt[0], msg.pt[1], msg.pt[2]) : z.position.clone().setY(1.2);
+    const face = msg.normal ? { normal: new THREE.Vector3(msg.normal[0], msg.normal[1], msg.normal[2]) } : null;
+
+    const res = this.damageZombie(
+      z,
+      Math.min(180, Math.max(1, Number(msg.dmg) || 20)),
+      part,
+      dir,
+      hitObj ? { object: hitObj, point: hitPoint, face } : null,
+      false,
+      !!msg.isSlash
+    );
+    return { zombie: z, part, hitPoint, ...res };
+  }
+
+  applySnapshot(msg) {
+    if (!msg) return;
+    this.wave = msg.wave || this.wave;
+    this.toSpawn = msg.toSpawn ?? this.toSpawn;
+    const seenIds = new Set();
+
+    for (const item of msg.zombies || []) {
+      seenIds.add(item.id);
+      let z = this.zombiesById.get(item.id);
+      if (!z) {
+        z = this._createZombieEntity(item.t, item.id, item.x, item.z, item.hp, item.mhp, item.y || 0);
+      }
+      z.targetPos.set(item.x, item.y || 0, item.z);
+      z.targetRotY = item.ry;
+      z.hp = item.hp;
+      z.maxHp = item.mhp || z.maxHp;
+
+      if (z.hp < z.maxHp && z.hp > 0) {
+        z.hpBar.group.visible = true;
+        const ratio = Math.max(0, z.hp / z.maxHp);
+        z.hpBar.fill.scale.x = Math.max(0.001, ratio);
+        z.hpBar.fill.material = ratio > 0.5 ? SHARED_MATS.hpHigh : SHARED_MATS.hpLow;
+      }
+
+      const kdStates = ["none", "falling", "down", "gettingUp"];
+      z.knockdownState = kdStates[item.kd || 0] || "none";
+
+      // Sync severed limbs bitmask (in case an instant event was missed on late join)
+      const sev = item.sev || 0;
+      const flags = [
+        ["leftArm", 2],
+        ["rightArm", 4],
+        ["leftLeg", 8],
+        ["rightLeg", 16],
+      ];
+      for (const [partName, bit] of flags) {
+        if ((sev & bit) && !z.severed[partName]) {
+          z.severed[partName] = true;
+          const pivotMap = {
+            leftArm: z.parts.leftArmPivot,
+            rightArm: z.parts.rightArmPivot,
+            leftLeg: z.parts.leftLegPivot,
+            rightLeg: z.parts.rightLegPivot,
+          };
+          if (pivotMap[partName]) pivotMap[partName].visible = false;
+          if (z.stumps[partName]) z.stumps[partName].visible = true;
+          const rem = new Set(z.byPart[partName] || []);
+          z.hitMeshes = z.hitMeshes.filter((m) => !rem.has(m));
+        }
+      }
+    }
+
+    // Any living mirrored zombie not in Host snapshot has died!
+    for (let i = 0; i < this.zombies.length; i++) {
+      const z = this.zombies[i];
+      if (z.alive && !seenIds.has(z.id)) {
+        z.alive = false;
+        z.deathTimer = 1.6;
+        z.hpBar.group.visible = false;
+        this._setZombieFlash(z, false);
+        this._spawnGroundDecal(z.position.x, z.position.z, z.explosive, 1.45);
+      }
+    }
+  }
+
+  applyRemoteEvent(evt) {
+    if (!evt) return;
+    if (evt.kind === "pickupSpawn") {
+      this.spawnPickup(evt.id, evt.pType, evt.x, evt.z);
+      return;
+    }
+    if (evt.kind === "pickupTake") {
+      this.removePickupById(evt.id);
+      return;
+    }
+    if (evt.kind === "explode") {
+      const pos = new THREE.Vector3(evt.x, 1.05, evt.z);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x55ff66,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(SHARED_GEOS.explosionSphere, mat);
+      mesh.position.copy(pos);
+      this.scene.add(mesh);
+      this.explosionLight.position.copy(pos);
+      this.explosionLight.intensity = 28;
+      this.explosionBursts.push({ mesh, life: 0.4, maxLife: 0.4 });
+      this._spawnGroundDecal(pos.x, pos.z, true, 2.9);
+      this._spawnGoreChunks(pos, true, 7, false);
+      if (this.audio.playExplosion) this.audio.playExplosion();
+      return;
+    }
+
+    const z = this.zombiesById.get(evt.zId);
+    if (!z) return;
+
+    if (evt.kind === "wound") {
+      z.hitFlash = 0.1;
+      z.flinch = 0.25;
+      this._setZombieFlash(z, true);
+      const part = evt.part || "body";
+      const list = z.byPart[part] && z.byPart[part].length > 0 ? z.byPart[part] : z.byPart.body;
+      const obj = list && list[0] ? list[0] : null;
+      if (obj && evt.pt) {
+        this._attachBodyWound(
+          z,
+          obj,
+          new THREE.Vector3(evt.pt[0], evt.pt[1], evt.pt[2]),
+          null,
+          part,
+          !!evt.isSlash
+        );
+      }
+    } else if (evt.kind === "sever") {
+      const dir = new THREE.Vector3(evt.dir?.[0] || 0, 0, evt.dir?.[2] || 1);
+      this._severLimb(z, evt.part, dir);
+    } else if (evt.kind === "headPop") {
+      this._explodeHead(z);
+    } else if (evt.kind === "kick") {
+      z.knockdownState = "falling";
+      z.hitFlash = 0.12;
+      this._setZombieFlash(z, true);
+    }
+  }
+
+  _animateZombieLimbs(z, dt, elapsed, dist) {
+    const lostLeftLeg = z.severed.leftLeg;
+    const lostRightLeg = z.severed.rightLeg;
+    const isCrawler = z.inherentCrawler || (lostLeftLeg && lostRightLeg);
+    const isHopping = !z.inherentCrawler && (lostLeftLeg || lostRightLeg) && !isCrawler;
+
+    z.animTime += dt * z.speed * (isCrawler ? 4.4 : z.type === "runner" ? 3.2 : 2.6);
+    const swing = Math.sin(z.animTime);
+
+    if (z.fallingFromSky || z.position.y > 0.4) {
+      // Flailing limbs while plunging from the night sky!
+      z.bodyPivot.rotation.x = 0.25;
+      z.parts.leftArmPivot.rotation.x = -1.6 + Math.sin(elapsed * 22) * 0.4;
+      z.parts.rightArmPivot.rotation.x = -1.6 - Math.sin(elapsed * 22) * 0.4;
+      z.parts.leftLegPivot.rotation.x = 0.55;
+      z.parts.rightLegPivot.rotation.x = -0.35;
+      return;
+    }
+
+    if (isCrawler) {
+      // Keep crawling body clearly ABOVE the asphalt (y ~ 0.28-0.58m), never buried underground!
+      z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.08, Math.min(1, 8 * dt));
+      z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, 1.24 - z.flinch * 0.4, Math.min(1, 8 * dt));
+      z.bodyPivot.rotation.z = swing * 0.16;
+      z.parts.leftArmPivot.rotation.x = -0.45 + swing * 0.68;
+      z.parts.rightArmPivot.rotation.x = -0.45 - swing * 0.68;
+    } else {
+      const targetY = isHopping ? -0.18 + Math.abs(swing) * 0.12 : z.type === "runner" ? Math.abs(Math.cos(z.animTime)) * 0.1 : 0;
+      z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, targetY, Math.min(1, 10 * dt));
+      z.bodyPivot.rotation.x = -z.flinch;
+
+      const limpTilt = lostLeftLeg ? -0.26 : lostRightLeg ? 0.26 : 0;
+
+      if (z.type === "runner") {
+        z.parts.leftLegPivot.rotation.x = swing * 0.85;
+        z.parts.rightLegPivot.rotation.x = -swing * 0.85;
+        z.parts.leftArmPivot.rotation.x = -swing * 0.65;
+        z.parts.rightArmPivot.rotation.x = swing * 0.65;
+        z.bodyPivot.rotation.z = limpTilt + swing * 0.05;
+      } else if (z.type === "brute") {
+        z.parts.leftLegPivot.rotation.x = swing * 0.42;
+        z.parts.rightLegPivot.rotation.x = -swing * 0.42;
+        z.parts.leftArmPivot.rotation.x = -swing * 0.35;
+        z.parts.rightArmPivot.rotation.x = swing * 0.35;
+        z.bodyPivot.rotation.z = limpTilt + swing * 0.06;
+      } else if (z.type === "bloater") {
+        z.parts.leftLegPivot.rotation.x = swing * 0.4;
+        z.parts.rightLegPivot.rotation.x = -swing * 0.4;
+        z.bodyPivot.rotation.z = limpTilt + swing * 0.1;
+        if (z.parts.sacs) {
+          const pulse = 1 + 0.14 * Math.sin(elapsed * 5.2 + z.animTime);
+          for (let s = 0; s < z.parts.sacs.length; s++) z.parts.sacs[s].scale.setScalar(pulse);
+        }
+      } else {
+        z.parts.leftLegPivot.rotation.x = swing * 0.62;
+        z.parts.rightLegPivot.rotation.x = -swing * 0.42;
+        z.parts.leftArmPivot.rotation.x = Math.sin(z.animTime * 0.5) * 0.2;
+        z.parts.rightArmPivot.rotation.x = -Math.sin(z.animTime * 0.5) * 0.2;
+        z.bodyPivot.rotation.z = limpTilt + Math.sin(z.animTime) * 0.08;
+      }
+    }
+
+    const closeFactor = dist < 4.5 ? 1.0 : 0.45;
+    const grabWaveL = Math.sin(elapsed * 6.5 + z.animTime);
+    const grabWaveR = Math.sin(elapsed * 6.5 + z.animTime + 1.6);
+    const lungeCurl = z.grabAnim > 0 ? 1.15 * Math.sin(z.grabAnim * Math.PI) : 0;
+    if (z.parts.leftFingers) {
+      z.parts.leftFingers.rotation.x = 0.25 + (0.45 * closeFactor) * (0.5 + 0.5 * grabWaveL) + lungeCurl;
+    }
+    if (z.parts.rightFingers) {
+      z.parts.rightFingers.rotation.x = 0.25 + (0.45 * closeFactor) * (0.5 + 0.5 * grabWaveR) + lungeCurl;
+    }
+  }
+
+  _updateProximityWhispers(dt, player) {
+    this.whisperTimer -= dt;
+    if (this.whisperTimer > 0) return;
+
+    const px = player.position.x;
+    const pz = player.position.z;
+    const rightX = Math.cos(player.yaw);
+    const rightZ = -Math.sin(player.yaw);
+
+    const maxHearDist = 11.5;
+    const nearby = [];
+
+    for (let i = 0; i < this.zombies.length; i++) {
+      const z = this.zombies[i];
+      if (!z.alive) continue;
+      const dx = z.position.x - px;
+      const dz = z.position.z - pz;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= maxHearDist) {
+        nearby.push({ z, dx, dz, dist });
+      }
+    }
+
+    if (nearby.length === 0) {
+      this.whisperTimer = 0.6;
+      return;
+    }
+
+    nearby.sort((a, b) => a.dist - b.dist);
+    const pick = nearby.length > 1 && Math.random() < 0.35 ? nearby[1] : nearby[0];
+    const dist = Math.max(0.4, pick.dist);
+    const proximity = Math.pow(Math.max(0, 1 - dist / maxHearDist), 1.25);
+    const pan = Math.max(-0.92, Math.min(0.92, (pick.dx * rightX + pick.dz * rightZ) / dist));
+
+    this.audio.playZombieWhisper(proximity, pan, pick.z.type);
+
+    // Whisper more frequently as zombies close in right around you!
+    const closest = nearby[0].dist;
+    const baseDelay = closest < 4.5 ? 0.85 : closest < 7.5 ? 1.35 : 2.1;
+    this.whisperTimer = baseDelay + Math.random() * 0.9;
+  }
+
+  _updateSharedVfx(dt) {
+    for (let i = this.goreDebris.length - 1; i >= 0; i--) {
+      const g = this.goreDebris[i];
+      g.life -= dt;
+      if (g.life <= 0) {
+        this.scene.remove(g.mesh);
+        this.goreDebris.splice(i, 1);
+      } else if (!g.bounced || g.vel.lengthSq() > 0.001) {
+        g.vel.y -= 14.5 * dt;
+        g.mesh.position.addScaledVector(g.vel, dt);
+        g.mesh.rotation.x += g.spin.x * dt;
+        g.mesh.rotation.y += g.spin.y * dt;
+        g.mesh.rotation.z += g.spin.z * dt;
+
+        if (g.mesh.position.y <= g.radius) {
+          g.mesh.position.y = g.radius;
+          if (!g.bounced) {
+            g.vel.y = Math.abs(g.vel.y) * 0.32;
+            g.vel.x *= 0.5;
+            g.vel.z *= 0.5;
+            g.spin.multiplyScalar(0.35);
+            g.bounced = true;
+            this._spawnGroundDecal(g.mesh.position.x, g.mesh.position.z, g.isAcid, g.isLimb ? 0.95 : 0.45);
+          } else {
+            g.vel.set(0, 0, 0);
+            g.spin.set(0, 0, 0);
+          }
+        }
+      }
+    }
+
+    for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
+      const bd = this.bloodDrops[i];
+      bd.life -= dt;
+      if (bd.life <= 0) {
+        this.scene.remove(bd.mesh);
+        this.bloodDrops.splice(i, 1);
+      } else if (bd.vel.y !== 0 || bd.mesh.position.y > 0.03) {
+        bd.vel.y -= 14 * dt;
+        bd.mesh.position.addScaledVector(bd.vel, dt);
+        if (bd.mesh.position.y <= 0.025) {
+          bd.mesh.position.y = 0.025;
+          bd.vel.set(0, 0, 0);
+          bd.mesh.scale.set(1.6, 0.2, 1.6);
+        }
+      }
+    }
+
+    if (this.explosionLight.intensity > 0) {
+      this.explosionLight.intensity = Math.max(0, this.explosionLight.intensity - 70 * dt);
+    }
+    for (let i = this.explosionBursts.length - 1; i >= 0; i--) {
+      const b = this.explosionBursts[i];
+      b.life -= dt;
+      if (b.life <= 0) {
+        this.scene.remove(b.mesh);
+        b.mesh.material.dispose();
+        this.explosionBursts.splice(i, 1);
+      } else {
+        const t = 1 - b.life / b.maxLife;
+        b.mesh.scale.setScalar(1 + t * 6.5);
+        b.mesh.material.opacity = (1 - t) * 0.75;
+      }
+    }
+
+    for (let i = this.groundDecals.length - 1; i >= 0; i--) {
+      const d = this.groundDecals[i];
+      d.life -= dt;
+      if (d.life <= 0) {
+        this.scene.remove(d.mesh);
+        this.groundDecals.splice(i, 1);
+      }
+    }
+  }
+
+  updateClientMirror(dt, elapsed, player, camera, callbacks) {
+    const smooth = Math.min(1, 13 * dt);
+    const px = player.position.x;
+    const pz = player.position.z;
+
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const z = this.zombies[i];
+
+      for (let b = z.bleedEmitters.length - 1; b >= 0; b--) {
+        const em = z.bleedEmitters[b];
+        em.timer -= dt;
+        em.accum += dt;
+        if (em.accum >= 0.09) {
+          em.accum = 0;
+          em.targetObj.getWorldPosition(this._tmpVec);
+          this._emitBloodSpray(this._tmpVec, em.isAcid, 1, em.upward, 1.7);
+        }
+        if (em.timer <= 0) z.bleedEmitters.splice(b, 1);
+      }
+
+      if (!z.alive) {
+        z.deathTimer -= dt;
+        const fallTarget =
+          z.inherentCrawler || (z.severed.leftLeg && z.severed.rightLeg) ? Math.PI / 2 : -Math.PI / 2;
+        z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, fallTarget, Math.min(1, 8.5 * dt));
+        z.mesh.position.y = Math.max(-0.35, z.mesh.position.y - 0.16 * dt);
+        if (z.deathTimer <= 0) {
+          this.scene.remove(z.mesh);
+          this.zombiesById.delete(z.id);
+          this.zombies.splice(i, 1);
+        }
+        continue;
+      }
+
+      if (z.hitFlash > 0) {
+        z.hitFlash -= dt;
+        if (z.hitFlash <= 0) this._setZombieFlash(z, false);
+      }
+      z.flinch = Math.max(0, z.flinch - 2.4 * dt);
+
+      z.position.lerp(z.targetPos, smooth);
+      z.mesh.position.set(z.position.x, z.position.y, z.position.z);
+      let diff = ((z.targetRotY - z.mesh.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      z.mesh.rotation.y += diff * smooth;
+
+      if (z.hpBar.group.visible) {
+        z.mesh.updateMatrixWorld();
+        z.hpBar.group.lookAt(camera.position);
+      }
+
+      if (z.knockdownState !== "none") {
+        const targetRot = z.knockdownState === "gettingUp" ? -0.5 : -Math.PI / 2;
+        z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, targetRot, Math.min(1, 10 * dt));
+        z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.18, Math.min(1, 10 * dt));
+        const twitch = Math.sin(elapsed * 14 + z.animTime);
+        z.parts.leftArmPivot.rotation.x = -0.7 + twitch * 0.22;
+        z.parts.rightArmPivot.rotation.x = -0.7 - twitch * 0.22;
+        continue;
+      }
+
+      const dist = Math.hypot(px - z.position.x, pz - z.position.z);
+      this._animateZombieLimbs(z, dt, elapsed, dist);
+    }
+
+    this._updateSharedVfx(dt);
+    this._updateProximityWhispers(dt, player);
+
+    // Spin mirrored pickups & request pickup from Host when client walks close
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      p.mesh.rotation.y += dt * 1.8;
+      p.mesh.position.y = 0.42 + Math.sin(elapsed * 3.2 + p.phase) * 0.1;
+
+      if (!player.downed) {
+        const dx = px - p.position.x;
+        const dz = pz - p.position.z;
+        if (dx * dx + dz * dz < 1.55 * 1.55 && !p.requested) {
+          p.requested = true;
+          if (callbacks.onClientPickupRequest) callbacks.onClientPickupRequest(p.id);
+        }
+      }
+    }
+  }
+
+  update(dt, elapsed, player, weapon, camera, callbacks, extraTargets = [], playerCount = 1) {
+    // Spawn cadence (capped cleanly for smooth FPS)
     if (this.toSpawn > 0) {
-      const maxConcurrent = Math.min(20, 9 + this.wave * 2);
+      const maxConcurrent = Math.min(22, 9 + this.wave * 2 + (playerCount - 1) * 2);
       let currentAlive = 0;
       for (let i = 0; i < this.zombies.length; i++) if (this.zombies[i].alive) currentAlive++;
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && currentAlive < maxConcurrent) {
         this._spawnOne(player.position);
         this.toSpawn -= 1;
-        this.spawnTimer = Math.max(0.36, 1.2 - this.wave * 0.08);
+        this.spawnTimer = Math.max(0.32, 1.2 - this.wave * 0.08);
       }
     } else {
       const anyAlive = this.zombies.some((z) => z.alive);
@@ -1564,7 +3061,7 @@ export class ZombieManager {
         } else {
           this.waveCooldown -= dt;
           if (this.waveCooldown <= 0) {
-            this.startWave(this.wave + 1, callbacks.onWaveBanner);
+            this.startWave(this.wave + 1, callbacks.onWaveBanner, playerCount);
           }
         }
       }
@@ -1572,8 +3069,33 @@ export class ZombieManager {
 
     this.groanTimer -= dt;
     if (this.groanTimer <= 0 && this.zombies.some((z) => z.alive)) {
-      this.audio.playZombieGroan();
-      this.groanTimer = 2.6 + Math.random() * 3.4;
+      // Pan groan from a random living zombie
+      const living = this.zombies.filter((z) => z.alive);
+      const chosen = living[Math.floor(Math.random() * living.length)];
+      if (chosen) {
+        const dx = chosen.position.x - player.position.x;
+        const dz = chosen.position.z - player.position.z;
+        const d = Math.max(1, Math.hypot(dx, dz));
+        const pan = Math.max(-0.9, Math.min(0.9, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / d));
+        const prox = Math.max(0.25, 1 - d / 26);
+        this.audio.playZombieGroan(pan, prox);
+      }
+      this.groanTimer = 3.2 + Math.random() * 3.8;
+    }
+
+    this._updateProximityWhispers(dt, player);
+
+    // Build list of all living player targets (local Host + living remote teammates)
+    const targets = [];
+    if (!player.downed) {
+      targets.push({ id: "local", x: player.position.x, z: player.position.z, isLocal: true });
+    }
+    for (let t = 0; t < extraTargets.length; t++) {
+      const et = extraTargets[t];
+      if (!et.downed) targets.push({ id: et.id, x: et.x, z: et.z, isLocal: false });
+    }
+    if (targets.length === 0) {
+      targets.push({ id: "local", x: player.position.x, z: player.position.z, isLocal: true });
     }
 
     const px = player.position.x;
@@ -1596,11 +3118,13 @@ export class ZombieManager {
 
       if (!z.alive) {
         z.deathTimer -= dt;
-        const fallTarget = z.severed.leftLeg && z.severed.rightLeg ? Math.PI / 2 : -Math.PI / 2;
+        const fallTarget =
+          z.inherentCrawler || (z.severed.leftLeg && z.severed.rightLeg) ? Math.PI / 2 : -Math.PI / 2;
         z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, fallTarget, Math.min(1, 8.5 * dt));
         z.mesh.position.y = Math.max(-0.35, z.mesh.position.y - 0.16 * dt);
         if (z.deathTimer <= 0) {
           this.scene.remove(z.mesh);
+          this.zombiesById.delete(z.id);
           this.zombies.splice(i, 1);
         }
         continue;
@@ -1613,6 +3137,37 @@ export class ZombieManager {
 
       z.flinch = Math.max(0, z.flinch - 2.4 * dt);
       z.grabAnim = Math.max(0, z.grabAnim - 2.8 * dt);
+
+      // Handle Sky-Dropper plummeting from the dark sky & slamming onto the ground!
+      if (z.fallingFromSky) {
+        z.fallVelY -= 28 * dt;
+        z.position.y += z.fallVelY * dt;
+        if (z.position.y <= 0) {
+          z.position.y = 0;
+          z.fallVelY = 0;
+          z.fallingFromSky = false;
+          z.landRecoverTimer = 0.38;
+          // Play heavy stereo landing thud!
+          const ldx = z.position.x - px;
+          const ldz = z.position.z - pz;
+          const ld = Math.max(1, Math.hypot(ldx, ldz));
+          const pan = Math.max(-0.9, Math.min(0.9, (ldx * Math.cos(player.yaw) - ldz * Math.sin(player.yaw)) / ld));
+          const prox = Math.max(0.25, 1 - ld / 22);
+          if (this.audio.playDropLanding) this.audio.playDropLanding(pan, prox);
+        }
+        z.mesh.position.copy(z.position);
+        z.mesh.rotation.y = Math.atan2(px - z.position.x, pz - z.position.z);
+        this._animateZombieLimbs(z, dt, elapsed, 8);
+        continue;
+      }
+
+      if (z.landRecoverTimer > 0) {
+        z.landRecoverTimer -= dt;
+        z.bodyPivot.position.y = -0.32 * (z.landRecoverTimer / 0.38);
+        z.bodyPivot.rotation.x = 0.45 * (z.landRecoverTimer / 0.38);
+        z.mesh.position.set(z.position.x, 0, z.position.z);
+        continue;
+      }
 
       if (z.knockdownState !== "none") {
         z.knockdownTimer -= dt;
@@ -1663,9 +3218,23 @@ export class ZombieManager {
         continue;
       }
 
-      let dirX = px - z.position.x;
-      let dirZ = pz - z.position.z;
-      const dist = Math.hypot(dirX, dirZ);
+      // Pick nearest living player
+      let nearest = targets[0];
+      let bestDistSq = Infinity;
+      for (let t = 0; t < targets.length; t++) {
+        const cand = targets[t];
+        const ddx = cand.x - z.position.x;
+        const ddz = cand.z - z.position.z;
+        const d2 = ddx * ddx + ddz * ddz;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          nearest = cand;
+        }
+      }
+
+      let dirX = nearest.x - z.position.x;
+      let dirZ = nearest.z - z.position.z;
+      const dist = Math.sqrt(bestDistSq);
       if (dist > 0.001) {
         dirX /= dist;
         dirZ /= dist;
@@ -1690,8 +3259,16 @@ export class ZombieManager {
       }
 
       if (dist > z.attackRange - 0.15) {
-        z.position.x += (dirX * z.speed + sepX + z.knockback.x) * dt;
-        z.position.z += (dirZ * z.speed + sepZ + z.knockback.z) * dt;
+        let moveX = dirX * z.speed;
+        let moveZ = dirZ * z.speed;
+        // Spiker weaves laterally as it charges
+        if (z.zigzag && dist > 2.2) {
+          const weave = Math.sin(elapsed * 5.2 + z.id * 1.7) * 1.9;
+          moveX += -dirZ * weave;
+          moveZ += dirX * weave;
+        }
+        z.position.x += (moveX + sepX + z.knockback.x) * dt;
+        z.position.z += (moveZ + sepZ + z.knockback.z) * dt;
       } else {
         z.position.x += (sepX * 0.4 + z.knockback.x) * dt;
         z.position.z += (sepZ * 0.4 + z.knockback.z) * dt;
@@ -1701,73 +3278,14 @@ export class ZombieManager {
       resolveCircleObstacles(z.position, z.radius, this.world.obstacles);
 
       z.mesh.position.set(z.position.x, 0, z.position.z);
-      z.mesh.rotation.y = Math.atan2(px - z.position.x, pz - z.position.z);
+      z.mesh.rotation.y = Math.atan2(nearest.x - z.position.x, nearest.z - z.position.z);
 
       if (z.hpBar.group.visible) {
         z.mesh.updateMatrixWorld();
         z.hpBar.group.lookAt(camera.position);
       }
 
-      const lostLeftLeg = z.severed.leftLeg;
-      const lostRightLeg = z.severed.rightLeg;
-      const isCrawler = lostLeftLeg && lostRightLeg;
-      const isHopping = (lostLeftLeg || lostRightLeg) && !isCrawler;
-
-      z.animTime += dt * z.speed * (isCrawler ? 4.4 : z.type === "runner" ? 3.2 : 2.6);
-      const swing = Math.sin(z.animTime);
-
-      if (isCrawler) {
-        z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, -0.68, Math.min(1, 8 * dt));
-        z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, 1.15 - z.flinch * 0.5, Math.min(1, 8 * dt));
-        z.bodyPivot.rotation.z = swing * 0.16;
-        z.parts.leftArmPivot.rotation.x = -0.6 + swing * 0.7;
-        z.parts.rightArmPivot.rotation.x = -0.6 - swing * 0.7;
-      } else {
-        const targetY = isHopping ? -0.18 + Math.abs(swing) * 0.12 : z.type === "runner" ? Math.abs(Math.cos(z.animTime)) * 0.1 : 0;
-        z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, targetY, Math.min(1, 10 * dt));
-        z.bodyPivot.rotation.x = -z.flinch;
-
-        const limpTilt = lostLeftLeg ? -0.26 : lostRightLeg ? 0.26 : 0;
-
-        if (z.type === "runner") {
-          z.parts.leftLegPivot.rotation.x = swing * 0.85;
-          z.parts.rightLegPivot.rotation.x = -swing * 0.85;
-          z.parts.leftArmPivot.rotation.x = -swing * 0.65;
-          z.parts.rightArmPivot.rotation.x = swing * 0.65;
-          z.bodyPivot.rotation.z = limpTilt + swing * 0.05;
-        } else if (z.type === "brute") {
-          z.parts.leftLegPivot.rotation.x = swing * 0.42;
-          z.parts.rightLegPivot.rotation.x = -swing * 0.42;
-          z.parts.leftArmPivot.rotation.x = -swing * 0.35;
-          z.parts.rightArmPivot.rotation.x = swing * 0.35;
-          z.bodyPivot.rotation.z = limpTilt + swing * 0.06;
-        } else if (z.type === "bloater") {
-          z.parts.leftLegPivot.rotation.x = swing * 0.4;
-          z.parts.rightLegPivot.rotation.x = -swing * 0.4;
-          z.bodyPivot.rotation.z = limpTilt + swing * 0.1;
-          if (z.parts.sacs) {
-            const pulse = 1 + 0.14 * Math.sin(elapsed * 5.2 + z.animTime);
-            for (let s = 0; s < z.parts.sacs.length; s++) z.parts.sacs[s].scale.setScalar(pulse);
-          }
-        } else {
-          z.parts.leftLegPivot.rotation.x = swing * 0.62;
-          z.parts.rightLegPivot.rotation.x = -swing * 0.42;
-          z.parts.leftArmPivot.rotation.x = Math.sin(z.animTime * 0.5) * 0.2;
-          z.parts.rightArmPivot.rotation.x = -Math.sin(z.animTime * 0.5) * 0.2;
-          z.bodyPivot.rotation.z = limpTilt + Math.sin(z.animTime) * 0.08;
-        }
-      }
-
-      const closeFactor = dist < 4.5 ? 1.0 : 0.45;
-      const grabWaveL = Math.sin(elapsed * 6.5 + z.animTime);
-      const grabWaveR = Math.sin(elapsed * 6.5 + z.animTime + 1.6);
-      const lungeCurl = z.grabAnim > 0 ? 1.15 * Math.sin(z.grabAnim * Math.PI) : 0;
-      if (z.parts.leftFingers) {
-        z.parts.leftFingers.rotation.x = 0.25 + (0.45 * closeFactor) * (0.5 + 0.5 * grabWaveL) + lungeCurl;
-      }
-      if (z.parts.rightFingers) {
-        z.parts.rightFingers.rotation.x = 0.25 + (0.45 * closeFactor) * (0.5 + 0.5 * grabWaveR) + lungeCurl;
-      }
+      this._animateZombieLimbs(z, dt, elapsed, dist);
 
       z.attackTimer -= dt;
       if (dist <= z.attackRange && z.attackTimer <= 0) {
@@ -1775,113 +3293,46 @@ export class ZombieManager {
         z.grabAnim = 0.85;
         z.parts.leftArmPivot.rotation.x = -0.95;
         z.parts.rightArmPivot.rotation.x = -0.95;
-        if (callbacks.onPlayerHit) callbacks.onPlayerHit(z.damage);
-      }
-    }
-
-    // Flying gore & severed limbs
-    for (let i = this.goreDebris.length - 1; i >= 0; i--) {
-      const g = this.goreDebris[i];
-      g.life -= dt;
-      if (g.life <= 0) {
-        this.scene.remove(g.mesh);
-        this.goreDebris.splice(i, 1);
-      } else if (!g.bounced || g.vel.lengthSq() > 0.001) {
-        g.vel.y -= 14.5 * dt;
-        g.mesh.position.addScaledVector(g.vel, dt);
-        g.mesh.rotation.x += g.spin.x * dt;
-        g.mesh.rotation.y += g.spin.y * dt;
-        g.mesh.rotation.z += g.spin.z * dt;
-
-        if (g.mesh.position.y <= g.radius) {
-          g.mesh.position.y = g.radius;
-          if (!g.bounced) {
-            g.vel.y = Math.abs(g.vel.y) * 0.32;
-            g.vel.x *= 0.5;
-            g.vel.z *= 0.5;
-            g.spin.multiplyScalar(0.35);
-            g.bounced = true;
-            this._spawnGroundDecal(g.mesh.position.x, g.mesh.position.z, g.isAcid, g.isLimb ? 0.95 : 0.45);
-          } else {
-            g.vel.set(0, 0, 0);
-            g.spin.set(0, 0, 0);
-          }
+        if (nearest.isLocal) {
+          if (!player.downed && callbacks.onPlayerHit) callbacks.onPlayerHit(z.damage);
+        } else if (callbacks.onRemotePlayerHit) {
+          callbacks.onRemotePlayerHit(nearest.id, z.damage);
         }
       }
     }
 
-    // Blood droplets
-    for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
-      const bd = this.bloodDrops[i];
-      bd.life -= dt;
-      if (bd.life <= 0) {
-        this.scene.remove(bd.mesh);
-        this.bloodDrops.splice(i, 1);
-      } else if (bd.vel.y !== 0 || bd.mesh.position.y > 0.03) {
-        bd.vel.y -= 14 * dt;
-        bd.mesh.position.addScaledVector(bd.vel, dt);
-        if (bd.mesh.position.y <= 0.025) {
-          bd.mesh.position.y = 0.025;
-          bd.vel.set(0, 0, 0);
-          bd.mesh.scale.set(1.6, 0.2, 1.6);
-        }
-      }
-    }
+    this._updateSharedVfx(dt);
 
-    // Bloater explosions + single reusable flash light
-    if (this.explosionLight.intensity > 0) {
-      this.explosionLight.intensity = Math.max(0, this.explosionLight.intensity - 70 * dt);
-    }
-    for (let i = this.explosionBursts.length - 1; i >= 0; i--) {
-      const b = this.explosionBursts[i];
-      b.life -= dt;
-      if (b.life <= 0) {
-        this.scene.remove(b.mesh);
-        b.mesh.material.dispose();
-        this.explosionBursts.splice(i, 1);
-      } else {
-        const t = 1 - b.life / b.maxLife;
-        b.mesh.scale.setScalar(1 + t * 6.5);
-        b.mesh.material.opacity = (1 - t) * 0.75;
-      }
-    }
-
-    // Ground decals lifetime
-    for (let i = this.groundDecals.length - 1; i >= 0; i--) {
-      const d = this.groundDecals[i];
-      d.life -= dt;
-      if (d.life <= 0) {
-        this.scene.remove(d.mesh);
-        this.groundDecals.splice(i, 1);
-      }
-    }
-
-    // Pickups
+    // Pickups (local Host pickup check + lifetime decay)
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       p.life -= dt;
       p.mesh.rotation.y += dt * 1.8;
       p.mesh.position.y = 0.42 + Math.sin(elapsed * 3.2 + p.phase) * 0.1;
 
-      const dx = px - p.position.x;
-      const dz = pz - p.position.z;
-      if (dx * dx + dz * dz < 1.5 * 1.5) {
-        if (p.kind === "medkit") {
-          player.heal(30);
-          if (callbacks.onPickup) callbacks.onPickup("醫療包 +30 HP");
-        } else {
-          weapon.addAmmo(30, 8);
-          if (callbacks.onPickup) callbacks.onPickup("彈藥補給 +30 步槍 / +8 霰彈");
+      if (!player.downed) {
+        const dx = px - p.position.x;
+        const dz = pz - p.position.z;
+        if (dx * dx + dz * dz < 1.5 * 1.5) {
+          if (p.kind === "medkit") {
+            player.heal(30);
+            if (callbacks.onPickup) callbacks.onPickup("醫療包 +30 HP");
+          } else {
+            weapon.addAmmo(30, 8);
+            if (callbacks.onPickup) callbacks.onPickup("彈藥補給 +30 步槍 / +8 霰彈");
+          }
+          this.audio.playPickup();
+          const takenId = p.id;
+          this.removePickupById(takenId);
+          if (this.onNetEvent) this.onNetEvent({ kind: "pickupTake", id: takenId });
+          continue;
         }
-        this.audio.playPickup();
-        this.scene.remove(p.mesh);
-        this.pickups.splice(i, 1);
-        continue;
       }
 
       if (p.life <= 0) {
-        this.scene.remove(p.mesh);
-        this.pickups.splice(i, 1);
+        const expiredId = p.id;
+        this.removePickupById(expiredId);
+        if (this.onNetEvent) this.onNetEvent({ kind: "pickupTake", id: expiredId });
       }
     }
   }

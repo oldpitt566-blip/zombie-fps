@@ -164,6 +164,80 @@ function createGlowPoolTexture(innerColor, midColor) {
   return tex;
 }
 
+function createFuelBarrelTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+
+  // Danger red painted metal drum
+  ctx.fillStyle = "#b81d18";
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Grime & metallic rib bands
+  ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+  ctx.fillRect(0, 0, 256, 18);
+  ctx.fillRect(0, 74, 256, 10);
+  ctx.fillRect(0, 172, 256, 10);
+  ctx.fillRect(0, 238, 256, 18);
+
+  // Bright yellow hazard warning stripe in center
+  ctx.fillStyle = "#f2b824";
+  ctx.fillRect(0, 96, 256, 62);
+
+  // Black warning chevron stripes along borders of yellow band
+  ctx.fillStyle = "#181818";
+  for (let x = -16; x < 272; x += 24) {
+    ctx.fillRect(x, 96, 12, 8);
+    ctx.fillRect(x + 12, 150, 12, 8);
+  }
+
+  // Bold explosive diamond / flame icon repeated around cylinder
+  for (const cx of [64, 192]) {
+    ctx.fillStyle = "#161616";
+    ctx.beginPath();
+    ctx.moveTo(cx, 107);
+    ctx.lineTo(cx + 20, 127);
+    ctx.lineTo(cx, 147);
+    ctx.lineTo(cx - 20, 127);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#ff4e1a";
+    ctx.beginPath();
+    ctx.moveTo(cx, 114);
+    ctx.quadraticCurveTo(cx + 11, 127, cx, 140);
+    ctx.quadraticCurveTo(cx - 11, 127, cx, 114);
+    ctx.fill();
+  }
+
+  // Scratches & rust specks
+  ctx.fillStyle = "rgba(35, 14, 10, 0.35)";
+  for (let i = 0; i < 65; i++) {
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 10, 2 + Math.random() * 6);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createScorchMarkTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  grad.addColorStop(0, "rgba(8, 7, 7, 0.94)");
+  grad.addColorStop(0.55, "rgba(22, 16, 12, 0.72)");
+  grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function buildWorld(scene) {
   scene.background = new THREE.Color(0x06080d);
   scene.fog = new THREE.FogExp2(0x070a10, 0.04);
@@ -281,6 +355,530 @@ export function buildWorld(scene) {
   addBox(-7.4, 0.7, 7.2, 1.5, 1.4, 1.5, crateMat);
   addBox(-18, 0.7, -4, 1.6, 1.4, 2.8, crateMat);
   addBox(19, 0.7, 4, 1.6, 1.4, 2.8, crateMat);
+
+  // =========================================================================
+  // RICH QUARANTINE YARD PROPS: Guardrails, Tables, Chairs, Wrecked Cars, Clutter
+  // (All using shared geometries & materials for minimal draw overhead!)
+  // =========================================================================
+  const railYellowMat = new THREE.MeshStandardMaterial({ color: 0xb38a24, roughness: 0.65, metalness: 0.35 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.55, metalness: 0.72 });
+  const woodDeskMat = new THREE.MeshStandardMaterial({ color: 0x4f3926, roughness: 0.84 });
+  const chairMat = new THREE.MeshStandardMaterial({ color: 0x3b4450, roughness: 0.72, metalness: 0.35 });
+  const drumBlueMat = new THREE.MeshStandardMaterial({ color: 0x24455c, roughness: 0.65, metalness: 0.45 });
+  const drumRustMat = new THREE.MeshStandardMaterial({ color: 0x5e2c1e, roughness: 0.78, metalness: 0.35 });
+  const sandbagMat = new THREE.MeshStandardMaterial({ color: 0x6b624d, roughness: 0.95 });
+  const coneMat = new THREE.MeshStandardMaterial({ color: 0xd9551e, roughness: 0.6 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.95 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1a2733, roughness: 0.25, metalness: 0.6 });
+  const carBodyMat = new THREE.MeshStandardMaterial({ color: 0x3a423d, roughness: 0.74, metalness: 0.35 });
+  const carBody2Mat = new THREE.MeshStandardMaterial({ color: 0x4c2d28, roughness: 0.76, metalness: 0.32 });
+
+  const railPostGeo = new THREE.CylinderGeometry(0.045, 0.05, 1.05, 6);
+  const railBarGeo = new THREE.BoxGeometry(1, 0.08, 0.08);
+  const drumGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.96, 8);
+  const coneGeo = new THREE.ConeGeometry(0.18, 0.52, 6);
+  const pipeGeo = new THREE.CylinderGeometry(0.42, 0.42, 2.8, 8);
+  const sandbagGeo = new THREE.BoxGeometry(0.75, 0.3, 0.42);
+  const tireGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 8);
+
+  // 1. Guardrails / Safety Railings (you can shoot over them!)
+  function addGuardrail(x, z, length, alongZ = false, yellow = true) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    if (alongZ) group.rotation.y = Math.PI / 2;
+
+    const barMat = yellow ? railYellowMat : darkMetalMat;
+    const postCount = Math.max(2, Math.round(length / 1.8) + 1);
+    for (let i = 0; i < postCount; i++) {
+      const px = -length / 2 + (i / (postCount - 1)) * length;
+      const post = new THREE.Mesh(railPostGeo, darkMetalMat);
+      post.position.set(px, 0.525, 0);
+      group.add(post);
+    }
+
+    const topBar = new THREE.Mesh(railBarGeo, barMat);
+    topBar.scale.x = length;
+    topBar.position.set(0, 0.96, 0);
+    group.add(topBar);
+    shootableMeshes.push(topBar);
+
+    const midBar = new THREE.Mesh(railBarGeo, darkMetalMat);
+    midBar.scale.x = length;
+    midBar.position.set(0, 0.52, 0);
+    group.add(midBar);
+
+    scene.add(group);
+    const hx = alongZ ? 0.18 : length / 2;
+    const hz = alongZ ? length / 2 : 0.18;
+    obstacles.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, maxY: 1.05 });
+  }
+
+  // Place railings framing checkpoint walkways & container edges
+  addGuardrail(-6.5, -10, 4.2, false, true);
+  addGuardrail(6.5, -10, 4.2, false, true);
+  addGuardrail(-6.5, 10, 4.2, false, true);
+  addGuardrail(6.5, 10, 4.2, false, true);
+  addGuardrail(-10, -6.5, 4.0, true, false);
+  addGuardrail(-10, 6.5, 4.0, true, false);
+  addGuardrail(10, -6.5, 4.0, true, false);
+  addGuardrail(10, 6.5, 4.0, true, false);
+  addGuardrail(-20, -14, 5.2, false, true);
+  addGuardrail(20, 14, 5.2, false, true);
+
+  // 2. Field Tables & Cluttered Desks (with radios, crates, papers on top)
+  const tableTopGeo = new THREE.BoxGeometry(1.9, 0.09, 0.95);
+  const tableLegGeo = new THREE.BoxGeometry(0.08, 0.78, 0.08);
+  const monitorGeo = new THREE.BoxGeometry(0.42, 0.34, 0.28);
+  const paperGeo = new THREE.BoxGeometry(0.28, 0.02, 0.36);
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a2, roughness: 0.95 });
+
+  function addTable(x, z, rotY = 0, withRadio = true) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+
+    const top = new THREE.Mesh(tableTopGeo, woodDeskMat);
+    top.position.y = 0.8;
+    group.add(top);
+    shootableMeshes.push(top);
+
+    const legCoords = [[-0.84, -0.38], [0.84, -0.38], [-0.84, 0.38], [0.84, 0.38]];
+    for (const [lx, lz] of legCoords) {
+      const leg = new THREE.Mesh(tableLegGeo, darkMetalMat);
+      leg.position.set(lx, 0.39, lz);
+      group.add(leg);
+    }
+
+    if (withRadio) {
+      const radio = new THREE.Mesh(monitorGeo, darkMetalMat);
+      radio.position.set(-0.42, 1.01, -0.1);
+      radio.rotation.y = 0.22;
+      group.add(radio);
+
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.04, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0x3ddc84 })
+      );
+      led.position.set(-0.34, 1.0, 0.05);
+      group.add(led);
+    }
+
+    const paper1 = new THREE.Mesh(paperGeo, paperMat);
+    paper1.position.set(0.32, 0.855, 0.08);
+    paper1.rotation.y = 0.35;
+    group.add(paper1);
+
+    scene.add(group);
+    const rad = 0.82;
+    obstacles.push({ minX: x - rad, maxX: x + rad, minZ: z - rad, maxZ: z + rad, maxY: 0.9 });
+  }
+
+  addTable(-6.8, -1.8, 0.15, true);
+  addTable(6.8, 2.0, -0.22, true);
+  addTable(-1.8, -15.5, 1.48, true);
+  addTable(2.2, 15.8, -1.5, false);
+  addTable(-16.5, -6.5, 0.4, false);
+  addTable(16.8, 6.2, -0.5, true);
+
+  // 3. Chairs (upright & knocked over on the ground!)
+  const seatGeo = new THREE.BoxGeometry(0.46, 0.06, 0.46);
+  const backGeo = new THREE.BoxGeometry(0.46, 0.5, 0.06);
+  const cLegGeo = new THREE.BoxGeometry(0.045, 0.46, 0.045);
+
+  function addChair(x, z, rotY = 0, tipped = false) {
+    const group = new THREE.Group();
+    group.position.set(x, tipped ? 0.24 : 0, z);
+    group.rotation.y = rotY;
+    if (tipped) {
+      group.rotation.x = Math.PI / 2 - 0.12;
+      group.rotation.z = 0.25;
+    }
+
+    const seat = new THREE.Mesh(seatGeo, chairMat);
+    seat.position.y = 0.46;
+    group.add(seat);
+
+    const back = new THREE.Mesh(backGeo, chairMat);
+    back.position.set(0, 0.72, -0.2);
+    group.add(back);
+
+    for (const [lx, lz] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) {
+      const leg = new THREE.Mesh(cLegGeo, darkMetalMat);
+      leg.position.set(lx, 0.23, lz);
+      group.add(leg);
+    }
+
+    scene.add(group);
+  }
+
+  // Scatter upright & knocked-over chairs near tables & barricades (walkable clutter!)
+  addChair(-6.6, -0.7, 3.0, false);
+  addChair(-7.8, -2.1, 1.2, true);
+  addChair(6.6, 0.9, 0.2, true);
+  addChair(7.6, 2.5, 2.4, false);
+  addChair(-0.7, -15.2, -1.2, false);
+  addChair(-2.5, -16.4, 0.8, true);
+  addChair(1.4, 15.6, 1.8, true);
+  addChair(-15.8, -5.6, 0.5, false);
+  addChair(16.0, 5.2, 2.1, true);
+  addChair(-3.2, 8.3, 0.7, true);
+  addChair(3.4, -8.4, -0.6, true);
+
+  // 4. Abandoned Wrecked Utility Trucks (iconic quarantine cover!)
+  function addWreckedTruck(x, z, rotY, bodyMat) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+
+    // Lower chassis & hood
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 4.6), bodyMat);
+    chassis.position.set(0, 0.72, 0);
+    group.add(chassis);
+    shootableMeshes.push(chassis);
+
+    // Cab roof
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.82, 1.95), bodyMat);
+    cab.position.set(0, 1.52, -0.35);
+    group.add(cab);
+    shootableMeshes.push(cab);
+
+    // Dark windshield & rear window
+    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.62, 2.02), glassMat);
+    wind.position.set(0, 1.5, -0.35);
+    group.add(wind);
+
+    // Pickup truck cargo bed side rails
+    const bedL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.45, 1.9), darkMetalMat);
+    bedL.position.set(-0.96, 1.32, 1.3);
+    group.add(bedL);
+    const bedR = bedL.clone();
+    bedR.position.x = 0.96;
+    group.add(bedR);
+
+    // 4 wheels
+    for (const [wx, wz] of [[-1.04, -1.42], [1.04, -1.42], [-1.04, 1.38], [1.04, 1.38]]) {
+      const wheel = new THREE.Mesh(tireGeo, tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.36, wz);
+      group.add(wheel);
+    }
+
+    // Broken dim hazard headlights
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xffd580 });
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), hlMat);
+    hl.position.set(-0.68, 0.78, -2.31);
+    group.add(hl);
+
+    scene.add(group);
+    const isEastWest = Math.abs(Math.sin(rotY)) > 0.7;
+    const hx = isEastWest ? 2.3 : 1.15;
+    const hz = isEastWest ? 1.15 : 2.3;
+    obstacles.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, maxY: 1.95 });
+  }
+
+  addWreckedTruck(-18.5, 4.5, 0.18, carBodyMat);
+  addWreckedTruck(18.5, -4.8, Math.PI - 0.15, carBody2Mat);
+  addWreckedTruck(5.5, -20.5, Math.PI / 2 + 0.1, carBodyMat);
+
+  // 5. Oil Drum Clusters, Sandbags, Concrete Pipes & Traffic Cones
+  function addDrumCluster(x, z, withTipped = true) {
+    const d1 = new THREE.Mesh(drumGeo, drumBlueMat);
+    d1.position.set(x, 0.48, z);
+    scene.add(d1);
+    shootableMeshes.push(d1);
+
+    const d2 = new THREE.Mesh(drumGeo, drumRustMat);
+    d2.position.set(x + 0.72, 0.48, z + 0.28);
+    scene.add(d2);
+    shootableMeshes.push(d2);
+
+    if (withTipped) {
+      const d3 = new THREE.Mesh(drumGeo, drumRustMat);
+      d3.rotation.z = Math.PI / 2;
+      d3.rotation.y = 0.6;
+      d3.position.set(x - 0.55, 0.34, z + 0.65);
+      scene.add(d3);
+    }
+
+    obstacles.push({ minX: x - 0.6, maxX: x + 1.1, minZ: z - 0.45, maxZ: z + 0.85, maxY: 1.0 });
+  }
+
+  addDrumCluster(-9.2, 13.5, true);
+  addDrumCluster(9.0, -14.2, true);
+  addDrumCluster(-20.5, -18.0, false);
+  addDrumCluster(21.0, 17.5, true);
+
+  // Sandbag defensive mini-walls
+  function addSandbagWall(x, z, alongZ = false) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    if (alongZ) group.rotation.y = Math.PI / 2;
+    for (let row = 0; row < 3; row++) {
+      const count = 4 - (row === 2 ? 1 : 0);
+      for (let i = 0; i < count; i++) {
+        const bag = new THREE.Mesh(sandbagGeo, sandbagMat);
+        bag.position.set((i - (count - 1) / 2) * 0.72, 0.15 + row * 0.27, (row % 2) * 0.06);
+        group.add(bag);
+        shootableMeshes.push(bag);
+      }
+    }
+    scene.add(group);
+    const hx = alongZ ? 0.32 : 1.5;
+    const hz = alongZ ? 1.5 : 0.32;
+    obstacles.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, maxY: 0.9 });
+  }
+
+  addSandbagWall(-4.5, -16.8, false);
+  addSandbagWall(4.8, 16.8, false);
+  addSandbagWall(-16.5, -0.5, true);
+  addSandbagWall(16.5, 0.5, true);
+
+  // Stacked Concrete Drainage Pipes
+  function addPipeStack(x, z, rotY = 0) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+    for (const [px, py] of [[-0.45, 0.42], [0.45, 0.42], [0, 1.15]]) {
+      const pipe = new THREE.Mesh(pipeGeo, pillarMat);
+      pipe.rotation.x = Math.PI / 2;
+      pipe.position.set(px, py, 0);
+      group.add(pipe);
+      shootableMeshes.push(pipe);
+    }
+    scene.add(group);
+    obstacles.push({ minX: x - 1.1, maxX: x + 1.1, minZ: z - 1.45, maxZ: z + 1.45, maxY: 1.55 });
+  }
+
+  addPipeStack(-8.5, 20.5, 0.12);
+  addPipeStack(11.5, -21.0, -0.15);
+
+  // Scattered Traffic Cones & Spare Tires (non-blocking visual clutter)
+  const coneCoords = [
+    [-2.8, -9.0], [2.9, -9.1], [-2.8, 9.0], [3.0, 9.1],
+    [-9.1, -3.0], [9.1, 3.0], [-14.2, -13.0], [14.5, 13.5],
+  ];
+  for (const [cx, cz] of coneCoords) {
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    cone.position.set(cx, 0.26, cz);
+    scene.add(cone);
+  }
+
+  for (const [tx, tz] of [[-5.6, 5.4], [5.8, -5.2], [-12.5, 7.2], [12.8, -7.5]]) {
+    const tire = new THREE.Mesh(tireGeo, tireMat);
+    tire.position.set(tx, 0.13, tz);
+    scene.add(tire);
+  }
+
+  // =========================================================================
+  // 6. SHOOTABLE EXPLOSIVE RED FUEL BARRELS (Chain-reaction fiery blasts!)
+  // =========================================================================
+  const fuelBarrelMat = new THREE.MeshStandardMaterial({
+    map: createFuelBarrelTexture(),
+    emissive: 0x3b0906,
+    emissiveIntensity: 0.35,
+    roughness: 0.48,
+    metalness: 0.42,
+  });
+  const fuelCapMat = new THREE.MeshStandardMaterial({ color: 0x7a1612, roughness: 0.55, metalness: 0.5 });
+  const scorchMat = new THREE.MeshBasicMaterial({
+    map: createScorchMarkTexture(),
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+  });
+  const barrelFireGeo = new THREE.SphereGeometry(0.85, 10, 8);
+  const barrelRingGeo = new THREE.RingGeometry(0.4, 0.95, 18);
+  const barrelDebrisGeo = new THREE.BoxGeometry(0.14, 0.1, 0.16);
+  const barrelDebrisMat = new THREE.MeshBasicMaterial({ color: 0xff7b24 });
+  const scorchGeo = new THREE.PlaneGeometry(5.6, 5.6);
+
+  // Single permanent fiery blast light (intensity 0 when idle -> ZERO shader recompilation!)
+  const barrelBlastLight = new THREE.PointLight(0xff7722, 0, 26, 1.4);
+  barrelBlastLight.position.set(0, -20, 0);
+  scene.add(barrelBlastLight);
+
+  const explosiveBarrels = [];
+  const explosiveBarrelsById = new Map();
+  const barrelExplosions = [];
+  const barrelDebris = [];
+  const scorchMarks = [];
+  const pendingChainBlasts = [];
+
+  const fuelBarrelCoords = [
+    [-7.8, -11.5],
+    [7.8, -11.5],
+    [-7.8, 11.5],
+    [7.8, 11.5],
+    [-12.2, -3.5],
+    [12.2, 3.5],
+    [-3.2, -18.5],
+    [3.5, 18.5],
+    [-19.5, -10.5],
+    [19.5, 10.5],
+  ];
+
+  fuelBarrelCoords.forEach(([bx, bz], idx) => {
+    const id = idx + 1;
+    const mesh = new THREE.Mesh(drumGeo, [fuelBarrelMat, fuelCapMat, fuelCapMat]);
+    mesh.position.set(bx, 0.52, bz);
+    mesh.scale.set(1.12, 1.08, 1.12);
+    scene.add(mesh);
+
+    // Small warning spark puff mesh (shown when damaged once!)
+    const warnFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.14, 0.36, 5),
+      new THREE.MeshBasicMaterial({
+        color: 0xff9d2e,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    warnFlame.position.set(0, 0.62, 0);
+    warnFlame.visible = false;
+    mesh.add(warnFlame);
+
+    const barrel = {
+      id,
+      mesh,
+      warnFlame,
+      position: new THREE.Vector3(bx, 0.52, bz),
+      hp: 40,
+      maxHp: 40,
+      alive: true,
+    };
+    mesh.userData = { barrel };
+    shootableMeshes.push(mesh);
+    explosiveBarrels.push(barrel);
+    explosiveBarrelsById.set(id, barrel);
+  });
+
+  function spawnBarrelExplosionVfx(pos) {
+    // Multi-layer fireball (blazing orange outer + white-hot core + expanding ground shockwave ring)
+    const fireMat = new THREE.MeshBasicMaterial({
+      color: 0xff6214,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const fireball = new THREE.Mesh(barrelFireGeo, fireMat);
+    fireball.position.set(pos.x, 1.0, pos.z);
+    scene.add(fireball);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xfff5c0,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const core = new THREE.Mesh(barrelFireGeo, coreMat);
+    core.scale.setScalar(0.55);
+    core.position.set(pos.x, 1.0, pos.z);
+    scene.add(core);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa33,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(barrelRingGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, 0.08, pos.z);
+    scene.add(ring);
+
+    barrelExplosions.push({ fireball, core, ring, life: 0.56, maxLife: 0.56 });
+
+    // Flash permanent fiery light
+    barrelBlastLight.position.set(pos.x, 2.2, pos.z);
+    barrelBlastLight.intensity = 95;
+
+    // Flying fiery shrapnel debris
+    for (let i = 0; i < 14; i++) {
+      const dm = new THREE.Mesh(barrelDebrisGeo, barrelDebrisMat);
+      dm.position.set(pos.x, 0.8, pos.z);
+      scene.add(dm);
+      barrelDebris.push({
+        mesh: dm,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 14,
+          4.5 + Math.random() * 8.5,
+          (Math.random() - 0.5) * 14
+        ),
+        spin: new THREE.Vector3(Math.random() * 14, Math.random() * 14, Math.random() * 14),
+        life: 0.9 + Math.random() * 0.5,
+      });
+    }
+
+    // Persistent scorch crater decal on asphalt
+    const scorch = new THREE.Mesh(scorchGeo, scorchMat);
+    scorch.rotation.x = -Math.PI / 2;
+    scorch.rotation.z = Math.random() * Math.PI * 2;
+    scorch.position.set(pos.x, 0.018, pos.z);
+    scene.add(scorch);
+    scorchMarks.push(scorch);
+    if (scorchMarks.length > 16) {
+      const old = scorchMarks.shift();
+      scene.remove(old);
+    }
+  }
+
+  function detonateBarrel(barrel, onExplodeCallback) {
+    if (!barrel || !barrel.alive) return false;
+    barrel.alive = false;
+    barrel.hp = 0;
+    barrel.mesh.visible = false;
+    barrel.warnFlame.visible = false;
+
+    spawnBarrelExplosionVfx(barrel.position);
+
+    if (onExplodeCallback) {
+      onExplodeCallback(barrel);
+    }
+
+    // Queue chain reactions for any nearby living fuel barrels!
+    for (const other of explosiveBarrels) {
+      if (other !== barrel && other.alive) {
+        const d = other.position.distanceTo(barrel.position);
+        if (d < 7.2) {
+          pendingChainBlasts.push({ barrel: other, timer: 0.14 + d * 0.015, cb: onExplodeCallback });
+        }
+      }
+    }
+    return true;
+  }
+
+  function damageBarrel(barrel, dmg, onExplodeCallback) {
+    if (!barrel || !barrel.alive) return false;
+    barrel.hp -= dmg;
+    if (barrel.hp <= 0) {
+      return detonateBarrel(barrel, onExplodeCallback);
+    }
+    // Show burning leak warning flame on damaged barrel!
+    barrel.warnFlame.visible = true;
+    return false;
+  }
+
+  function detonateBarrelById(id, onExplodeCallback) {
+    const b = explosiveBarrelsById.get(id);
+    if (b) return detonateBarrel(b, onExplodeCallback);
+    return false;
+  }
+
+  function respawnBarrels() {
+    pendingChainBlasts.length = 0;
+    for (const b of explosiveBarrels) {
+      b.alive = true;
+      b.hp = b.maxHp;
+      b.mesh.visible = true;
+      b.warnFlame.visible = false;
+    }
+  }
 
   // Corner beacons (visual bulbs + cheap ground glow pool; no extra PointLight needed!)
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.6, metalness: 0.7 });
@@ -597,6 +1195,78 @@ export function buildWorld(scene) {
     }
     eAttr.needsUpdate = true;
 
+    // Process delayed chain-reaction fuel barrel explosions
+    for (let i = pendingChainBlasts.length - 1; i >= 0; i--) {
+      const item = pendingChainBlasts[i];
+      item.timer -= dt;
+      if (item.timer <= 0) {
+        pendingChainBlasts.splice(i, 1);
+        detonateBarrel(item.barrel, item.cb);
+      }
+    }
+
+    // Animate damaged barrel warning flames
+    for (let i = 0; i < explosiveBarrels.length; i++) {
+      const b = explosiveBarrels[i];
+      if (b.alive && b.warnFlame.visible) {
+        b.warnFlame.scale.set(
+          0.9 + Math.sin(elapsed * 26 + i) * 0.2,
+          0.9 + Math.cos(elapsed * 32 + i) * 0.35,
+          0.9 + Math.sin(elapsed * 26 + i) * 0.2
+        );
+      }
+    }
+
+    // Update fiery fuel barrel explosion VFX
+    if (barrelBlastLight.intensity > 0) {
+      barrelBlastLight.intensity = Math.max(0, barrelBlastLight.intensity - 170 * dt);
+    }
+    for (let i = barrelExplosions.length - 1; i >= 0; i--) {
+      const ex = barrelExplosions[i];
+      ex.life -= dt;
+      if (ex.life <= 0) {
+        scene.remove(ex.fireball);
+        scene.remove(ex.core);
+        scene.remove(ex.ring);
+        ex.fireball.material.dispose();
+        ex.core.material.dispose();
+        ex.ring.material.dispose();
+        barrelExplosions.splice(i, 1);
+      } else {
+        const t = 1 - ex.life / ex.maxLife;
+        ex.fireball.scale.setScalar(1 + t * 5.8);
+        ex.fireball.position.y = 1.0 + t * 1.4;
+        ex.fireball.material.opacity = Math.max(0, (1 - t) * 0.92);
+
+        ex.core.scale.setScalar(0.55 + t * 3.0);
+        ex.core.position.y = 1.0 + t * 0.8;
+        ex.core.material.opacity = Math.max(0, (1 - t * 1.5) * 0.96);
+
+        ex.ring.scale.setScalar(1 + t * 8.2);
+        ex.ring.material.opacity = Math.max(0, (1 - t * 1.3) * 0.85);
+      }
+    }
+
+    for (let i = barrelDebris.length - 1; i >= 0; i--) {
+      const d = barrelDebris[i];
+      d.life -= dt;
+      if (d.life <= 0) {
+        scene.remove(d.mesh);
+        barrelDebris.splice(i, 1);
+      } else {
+        d.vel.y -= 18 * dt;
+        d.mesh.position.addScaledVector(d.vel, dt);
+        d.mesh.rotation.x += d.spin.x * dt;
+        d.mesh.rotation.y += d.spin.y * dt;
+        if (d.mesh.position.y < 0.06) {
+          d.mesh.position.y = 0.06;
+          d.vel.y *= -0.35;
+          d.vel.x *= 0.6;
+          d.vel.z *= 0.6;
+        }
+      }
+    }
+
     // Gentle dust drift
     const posAttr = dustParticles.geometry.attributes.position;
     for (let i = 0; i < particleCount; i++) {
@@ -611,6 +1281,10 @@ export function buildWorld(scene) {
     obstacles,
     shootableMeshes,
     spawnPoints,
+    explosiveBarrels,
+    damageBarrel,
+    detonateBarrelById,
+    respawnBarrels,
     update,
   };
 }

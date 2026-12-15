@@ -15,6 +15,8 @@ export class PlayerController {
 
     this.maxHp = 100;
     this.hp = 100;
+    this.downed = false;
+    this.currentEyeHeight = this.eyeHeight;
     this.stamina = 100;
     this.isSprinting = false;
     this.moveSpeedRatio = 0;
@@ -51,19 +53,42 @@ export class PlayerController {
     this.reset();
   }
 
-  reset() {
-    this.position.set(0, this.eyeHeight, 0);
+  reset(seatIndex = 0) {
+    const offsets = [
+      [0, 0],
+      [-2.1, 1.4],
+      [2.1, 1.4],
+      [0, -2.1],
+    ];
+    const [ox, oz] = offsets[seatIndex % offsets.length] || [0, 0];
+    this.position.set(ox, this.eyeHeight, oz);
     this.velocity.set(0, 0, 0);
     this.yaw = 0;
     this.pitch = 0;
     this.grounded = true;
     this.hp = this.maxHp;
+    this.downed = false;
+    this.currentEyeHeight = this.eyeHeight;
     this.stamina = 100;
     this.recoilPitch = 0;
     this.shakeAmount = 0;
     this.flashlightOn = true;
     this._syncFlashlight();
     this._applyCameraTransform(0);
+  }
+
+  setDowned(isDowned) {
+    this.downed = !!isDowned;
+    if (this.downed) {
+      this.hp = 0;
+      this.isSprinting = false;
+    }
+  }
+
+  revive(hpAmount = 60) {
+    this.downed = false;
+    this.hp = Math.min(this.maxHp, hpAmount);
+    this.stamina = 100;
   }
 
   toggleFlashlight() {
@@ -116,7 +141,7 @@ export class PlayerController {
     const moving = moveDir.lengthSq() > 0;
     if (moving) moveDir.normalize();
 
-    const wantsSprint = this.keys.sprint && this.keys.forward && !isAiming && this.stamina > 6;
+    const wantsSprint = !this.downed && this.keys.sprint && this.keys.forward && !isAiming && this.stamina > 6;
     this.isSprinting = wantsSprint && moving;
 
     if (this.isSprinting) {
@@ -125,18 +150,21 @@ export class PlayerController {
       this.stamina = Math.min(100, this.stamina + 18 * dt);
     }
 
-    let speed = 5.4;
+    let speed = this.downed ? 1.55 : 5.4;
     if (this.isSprinting) speed = 8.4;
-    else if (isAiming) speed = 3.2;
+    else if (isAiming && !this.downed) speed = 3.2;
 
     const accel = this.grounded ? 14 : 4;
     this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, moveDir.x * speed, Math.min(1, accel * dt));
     this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, moveDir.z * speed, Math.min(1, accel * dt));
 
-    if (this.keys.jump && this.grounded) {
+    if (!this.downed && this.keys.jump && this.grounded) {
       this.velocity.y = 6.2;
       this.grounded = false;
     }
+
+    const targetEye = this.downed ? 0.62 : this.eyeHeight;
+    this.currentEyeHeight = THREE.MathUtils.lerp(this.currentEyeHeight, targetEye, Math.min(1, 10 * dt));
 
     // Gravity
     this.velocity.y -= 17.5 * dt;
@@ -145,8 +173,8 @@ export class PlayerController {
     this.position.z += this.velocity.z * dt;
     this.position.y += this.velocity.y * dt;
 
-    if (this.position.y <= this.eyeHeight) {
-      this.position.y = this.eyeHeight;
+    if (this.position.y <= this.currentEyeHeight) {
+      this.position.y = this.currentEyeHeight;
       this.velocity.y = 0;
       this.grounded = true;
     }

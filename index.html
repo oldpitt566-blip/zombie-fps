@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEAD SECTOR — 暗黑喪屍生存 FPS</title>
+  <title>DEAD SECTOR — 暗黑喪屍生存 FPS（支援多人合作）</title>
   <link rel="stylesheet" href="./style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
       "imports": {
@@ -16,17 +17,18 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- Damage & Low-HP Vignette -->
+  <!-- Damage, Low-HP & Pickup Vignette -->
   <div id="damage-overlay"></div>
   <div id="low-hp-overlay"></div>
   <div id="pickup-flash"></div>
 
   <!-- In-Game HUD -->
   <div id="hud" class="hidden">
-    <!-- Top Left: Motion Tracker Radar -->
+    <!-- Top Left: Motion Tracker Radar + Squad Status -->
     <div id="radar-container">
       <canvas id="radar-canvas" width="136" height="136"></canvas>
       <div class="radar-label">MOTION TRACKER · <span id="fps-counter">-- FPS</span></div>
+      <div id="squad-panel" class="hidden"></div>
     </div>
 
     <!-- Top Center: Wave & Score -->
@@ -71,6 +73,15 @@
       <div class="reload-track"><div id="reload-bar"></div></div>
     </div>
 
+    <!-- Co-op Revive & Downed Prompts -->
+    <div id="revive-prompt" class="hidden">
+      <div id="revive-text" class="revive-text">長按 [E] 救援隊友</div>
+      <div class="revive-track"><div id="revive-bar"></div></div>
+    </div>
+    <div id="downed-banner" class="hidden">
+      你已倒地！等待隊友靠近長按 [E] 救援，或本波結束後自動復活
+    </div>
+
     <!-- Bottom Left: Health, Stamina, Flashlight -->
     <div id="vitals-panel">
       <div class="vital-row">
@@ -101,29 +112,54 @@
         <span class="ammo-sep">/</span>
         <span id="ammo-reserve">120</span>
       </div>
-      <div id="ammo-hint" class="ammo-hint">左鍵攻擊 · 右鍵瞄準 · Q/V 飛踢 · R 換彈</div>
+      <div id="ammo-hint" class="ammo-hint">左鍵攻擊 · 右鍵瞄準 · Q 飛踢 · E 救隊友 · M 音樂 · R 換彈</div>
     </div>
   </div>
 
-  <!-- Start / Pause Screen -->
+  <!-- Start / Pause / Co-op Lobby Screen -->
   <div id="menu-overlay" class="overlay">
     <div class="menu-card">
-      <div class="eyebrow">THREE.JS FIRST-PERSON SURVIVAL</div>
+      <div class="eyebrow">THREE.JS CO-OP SURVIVAL FPS</div>
       <h1 class="game-title">DEAD <span>SECTOR</span></h1>
       <p id="menu-subtitle" class="subtitle">
-        迷霧籠罩的廢棄封鎖區。開啟手電筒、守住防線，盡可能活過更多波喪屍襲擊。
+        支援單人與 2～4 人 P2P 合作生存。與隊友並肩守住火把防線，斷肢、爆頭、飛踢擊退喪屍潮！
       </p>
+
+      <!-- Co-op Multiplayer Section -->
+      <div id="coop-section" class="coop-box">
+        <div class="coop-header">
+          <span>🌐 多人合作連線（2～4 人 · 免架伺服器）</span>
+          <input id="player-name-input" type="text" maxlength="12" placeholder="你的暱稱" />
+        </div>
+
+        <div id="coop-actions" class="coop-actions">
+          <button id="host-room-btn" type="button" class="coop-btn host">建立合作房間</button>
+          <div class="join-group">
+            <input id="room-code-input" type="text" maxlength="6" placeholder="輸入房號" />
+            <button id="join-room-btn" type="button" class="coop-btn join">加入房間</button>
+          </div>
+        </div>
+
+        <div id="lobby-panel" class="lobby-panel hidden">
+          <div class="lobby-top">
+            <div class="room-badge">房號：<strong id="lobby-code">----</strong></div>
+            <button id="copy-invite-btn" type="button" class="mini-btn">複製邀請連結</button>
+            <button id="leave-room-btn" type="button" class="mini-btn danger">離開房間</button>
+          </div>
+          <div id="lobby-players" class="lobby-players"></div>
+          <button id="lobby-start-btn" type="button" class="primary-btn coop-start">開始合作戰局</button>
+        </div>
+
+        <div id="coop-status" class="coop-status"></div>
+      </div>
 
       <div class="controls-grid">
         <div class="ctrl"><kbd>W A S D</kbd><span>移動</span></div>
-        <div class="ctrl"><kbd>Shift</kbd><span>衝刺</span></div>
-        <div class="ctrl"><kbd>Space</kbd><span>跳躍</span></div>
-        <div class="ctrl"><kbd>滑鼠左鍵</kbd><span>射擊</span></div>
-        <div class="ctrl"><kbd>滑鼠右鍵</kbd><span>精準瞄準 (ADS)</span></div>
-        <div class="ctrl"><kbd>R</kbd><span>裝填彈藥</span></div>
-        <div class="ctrl"><kbd>1 / 2 / 3 / 滾輪</kbd><span>步槍 / 霰彈 / 戰術刀</span></div>
+        <div class="ctrl"><kbd>Shift / Space</kbd><span>衝刺 / 跳躍</span></div>
+        <div class="ctrl"><kbd>左鍵 / 右鍵</kbd><span>攻擊 / 精準瞄準</span></div>
+        <div class="ctrl"><kbd>1 / 2 / 3</kbd><span>步槍 / 霰彈 / 戰術刀</span></div>
         <div class="ctrl"><kbd>Q / V</kbd><span>飛踢擊倒喪屍</span></div>
-        <div class="ctrl"><kbd>F</kbd><span>開關手電筒</span></div>
+        <div class="ctrl"><kbd>E / F / R</kbd><span>救隊友 / 手電筒 / 換彈</span></div>
       </div>
 
       <div class="quality-row">
@@ -135,8 +171,8 @@
         </div>
       </div>
 
-      <button id="start-btn" class="primary-btn">進入封鎖區</button>
-      <div class="tip">爆頭可造成 2.5 倍傷害 · 擊殺喪屍有機會掉落彈藥箱與醫療包</div>
+      <button id="start-btn" class="primary-btn">單人進入封鎖區</button>
+      <div class="tip">合作模式中倒地不會立刻結束，隊友靠近長按 [E] 可救援或清波自動復活</div>
     </div>
   </div>
 
@@ -144,7 +180,7 @@
   <div id="gameover-overlay" class="overlay hidden">
     <div class="menu-card gameover-card">
       <div class="eyebrow danger">SIGNAL LOST</div>
-      <h1 class="game-title">你陣亡了</h1>
+      <h1 id="gameover-title" class="game-title">你陣亡了</h1>
       <div class="summary-grid">
         <div class="sum-item">
           <div class="sum-label">存活波數</div>
@@ -163,7 +199,11 @@
           <div id="final-score" class="sum-val accent">0</div>
         </div>
       </div>
-      <button id="restart-btn" class="primary-btn">重新部署</button>
+      <div id="squad-scoreboard" class="squad-scoreboard hidden"></div>
+      <div class="gameover-actions">
+        <button id="restart-btn" class="primary-btn">重新部署</button>
+        <button id="return-menu-btn" type="button" class="secondary-btn hidden">返回主選單</button>
+      </div>
     </div>
   </div>
 

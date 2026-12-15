@@ -13,6 +13,14 @@ export class HudController {
     this.waveBanner = document.getElementById("wave-banner");
     this.killFeed = document.getElementById("kill-feed");
     this.damageNumbers = document.getElementById("damage-numbers");
+    this.squadPanel = document.getElementById("squad-panel");
+    this.revivePrompt = document.getElementById("revive-prompt");
+    this.reviveText = document.getElementById("revive-text");
+    this.reviveBar = document.getElementById("revive-bar");
+    this.downedBanner = document.getElementById("downed-banner");
+    this.squadScoreboard = document.getElementById("squad-scoreboard");
+    this.gameoverTitle = document.getElementById("gameover-title");
+    this.returnMenuBtn = document.getElementById("return-menu-btn");
 
     this.crosshair = document.getElementById("crosshair");
     this.hitmarker = document.getElementById("hitmarker");
@@ -56,16 +64,17 @@ export class HudController {
     this.gameoverOverlay.classList.add("hidden");
   }
 
-  showMenu(isPaused = false) {
+  showMenu(isPaused = false, isMultiplayer = false) {
     this.menuOverlay.classList.remove("hidden");
     this.gameoverOverlay.classList.add("hidden");
-    this.startBtn.textContent = isPaused ? "繼續生存" : "進入封鎖區";
+    this.startBtn.textContent = isPaused ? "繼續生存" : "單人進入封鎖區";
+    this.startBtn.classList.toggle("hidden", isMultiplayer && !isPaused);
     this.menuSubtitle.textContent = isPaused
-      ? "遊戲已暫停。點擊下方按鈕回到戰場，繼續守住防線。"
-      : "迷霧籠罩的廢棄封鎖區。開啟手電筒、守住防線，盡可能活過更多波喪屍襲擊。";
+      ? "遊戲已暫停（多人模式中戰場仍持續進行）。點擊下方按鈕回到戰場。"
+      : "支援單人與 2～4 人 P2P 合作生存。與隊友並肩守住火把防線，斷肢、爆頭、飛踢擊退喪屍潮！";
   }
 
-  showGameOver(stats) {
+  showGameOver(stats, scoreboard = null, isClient = false) {
     this.hudEl.classList.add("hidden");
     this.menuOverlay.classList.add("hidden");
     this.gameoverOverlay.classList.remove("hidden");
@@ -73,6 +82,76 @@ export class HudController {
     this.finalKills.textContent = String(stats.kills);
     this.finalHeadshots.textContent = String(stats.headshots);
     this.finalScore.textContent = String(stats.score);
+
+    if (scoreboard && scoreboard.length > 1) {
+      this.gameoverTitle.textContent = "全隊陣亡";
+      this.squadScoreboard.classList.remove("hidden");
+      const sorted = [...scoreboard].sort((a, b) => (b.score || 0) - (a.score || 0));
+      this.squadScoreboard.innerHTML = sorted
+        .map(
+          (p, idx) =>
+            `<div class="sb-row"><span>#${idx + 1} ${this._esc(p.name)}</span><span>擊殺 ${p.kills || 0} · 爆頭 ${p.headshots || 0} · <strong>${p.score || 0} 分</strong></span></div>`
+        )
+        .join("");
+      this.returnMenuBtn.classList.remove("hidden");
+      if (isClient) {
+        this.restartBtn.textContent = "等待房主重新部署...";
+        this.restartBtn.disabled = true;
+      } else {
+        this.restartBtn.textContent = "全隊重新部署";
+        this.restartBtn.disabled = false;
+      }
+    } else {
+      this.gameoverTitle.textContent = "你陣亡了";
+      this.squadScoreboard.classList.add("hidden");
+      this.returnMenuBtn.classList.add("hidden");
+      this.restartBtn.textContent = "重新部署";
+      this.restartBtn.disabled = false;
+    }
+  }
+
+  _esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  updateSquadPanel(players) {
+    if (!this.squadPanel) return;
+    if (!players || players.length <= 1) {
+      this.squadPanel.classList.add("hidden");
+      return;
+    }
+    this.squadPanel.classList.remove("hidden");
+    this.squadPanel.innerHTML = players
+      .map((p) => {
+        const hp = Math.max(0, Math.round(p.hp || 0));
+        const downedCls = p.downed ? " downed" : "";
+        const statusText = p.downed ? "⚠ 倒地" : `${hp} HP`;
+        return `<div class="squad-row${downedCls}">
+          <div class="squad-top"><span>${this._esc(p.name)}</span><span>${statusText}</span></div>
+          <div class="squad-hp-track"><div class="squad-hp-fill" style="width:${p.downed ? 100 : hp}%"></div></div>
+        </div>`;
+      })
+      .join("");
+  }
+
+  updateRevivePrompt(targetName, progress) {
+    if (!this.revivePrompt) return;
+    if (!targetName) {
+      this.revivePrompt.classList.add("hidden");
+      return;
+    }
+    this.revivePrompt.classList.remove("hidden");
+    this.reviveText.textContent =
+      progress > 0 ? `正在救援 ${targetName}...` : `長按 [E] 救援 ${targetName}`;
+    this.reviveBar.style.width = `${Math.round(Math.min(1, progress) * 100)}%`;
+  }
+
+  setDownedBanner(visible) {
+    if (!this.downedBanner) return;
+    this.downedBanner.classList.toggle("hidden", !visible);
   }
 
   flashHitmarker(isHeadshot) {
@@ -134,7 +213,7 @@ export class HudController {
     }, 660);
   }
 
-  update(dt, elapsed, player, weapon, zombieManager, score) {
+  update(dt, elapsed, player, weapon, zombieManager, score, remotePeers = []) {
     // Top stats
     this.waveEl.textContent = String(zombieManager.wave);
     this.zombiesLeftEl.textContent = String(zombieManager.getAliveCount());
@@ -211,10 +290,10 @@ export class HudController {
       if (this.bannerTimer <= 0) this.waveBanner.classList.add("hidden");
     }
 
-    this._drawRadar(elapsed, player, zombieManager);
+    this._drawRadar(elapsed, player, zombieManager, remotePeers);
   }
 
-  _drawRadar(elapsed, player, zombieManager) {
+  _drawRadar(elapsed, player, zombieManager, remotePeers = []) {
     const ctx = this.radarCtx;
     const w = this.radarCanvas.width;
     const h = this.radarCanvas.height;
@@ -275,7 +354,7 @@ export class HudController {
       ctx.fillRect(px - 2.5, py - 2.5, 5, 5);
     }
 
-    // Draw zombies (red dots)
+    // Draw zombies (red/orange/green dots)
     for (const z of zombieManager.zombies) {
       if (!z.alive) continue;
       const dx = z.position.x - player.position.x;
@@ -291,6 +370,28 @@ export class HudController {
         z.type === "brute" ? "#ff9f1c" : z.type === "bloater" ? "#62f556" : "#ff4252";
       ctx.beginPath();
       ctx.arc(px, py, z.type === "brute" ? 4.4 : z.type === "bloater" ? 3.8 : 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Draw remote teammates (bright cyan dots, pulsing yellow if downed!)
+    for (const peer of remotePeers) {
+      const dx = peer.pos.x - player.position.x;
+      const dz = peer.pos.z - player.position.z;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      const dist = Math.hypot(rx, rz);
+      const clampedDist = Math.min(dist, range - 1);
+      const scale = dist > 0.001 ? clampedDist / dist : 1;
+      const px = cx + ((rx * scale) / range) * maxR;
+      const py = cy + ((rz * scale) / range) * maxR;
+
+      ctx.fillStyle = peer.downed
+        ? Math.sin(elapsed * 10) > 0
+          ? "#ffd166"
+          : "#ff4757"
+        : "#45f3ff";
+      ctx.beginPath();
+      ctx.arc(px, py, 4.0, 0, Math.PI * 2);
       ctx.fill();
     }
 
