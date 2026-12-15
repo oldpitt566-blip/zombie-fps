@@ -1,6 +1,28 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 export const ARENA_HALF = 34;
+
+function normalizeGlbToHeight(sceneRoot, targetHeight) {
+  sceneRoot.updateMatrixWorld(true);
+  const rawBox = new THREE.Box3().setFromObject(sceneRoot);
+  const rawSize = new THREE.Vector3();
+  const rawCenter = new THREE.Vector3();
+  rawBox.getSize(rawSize);
+  rawBox.getCenter(rawCenter);
+
+  const wrapper = new THREE.Group();
+  wrapper.add(sceneRoot);
+  sceneRoot.position.set(-rawCenter.x, -rawBox.min.y, -rawCenter.z);
+
+  const scale = targetHeight / Math.max(0.001, rawSize.y);
+  const normalized = new THREE.Group();
+  normalized.add(wrapper);
+  normalized.scale.setScalar(scale);
+  normalized.updateMatrixWorld(true);
+  return normalized;
+}
 
 function createAsphaltTexture() {
   const canvas = document.createElement("canvas");
@@ -581,26 +603,38 @@ export function buildWorld(scene) {
   addWreckedTruck(5.5, -20.5, Math.PI / 2 + 0.1, carBodyMat);
 
   // 5. Oil Drum Clusters, Sandbags, Concrete Pipes & Traffic Cones
+  const decorativeDrumSlots = [];
   function addDrumCluster(x, z, withTipped = true) {
+    const s1 = new THREE.Group();
+    s1.position.set(x, 0, z);
     const d1 = new THREE.Mesh(drumGeo, drumBlueMat);
-    d1.position.set(x, 0.48, z);
-    scene.add(d1);
+    d1.position.y = 0.48;
+    s1.add(d1);
+    scene.add(s1);
     shootableMeshes.push(d1);
+    decorativeDrumSlots.push({ group: s1, placeholder: d1, tipped: false });
 
+    const s2 = new THREE.Group();
+    s2.position.set(x + 0.76, 0, z + 0.3);
+    s2.rotation.y = 1.4;
     const d2 = new THREE.Mesh(drumGeo, drumRustMat);
-    d2.position.set(x + 0.72, 0.48, z + 0.28);
-    scene.add(d2);
+    d2.position.y = 0.48;
+    s2.add(d2);
+    scene.add(s2);
     shootableMeshes.push(d2);
+    decorativeDrumSlots.push({ group: s2, placeholder: d2, tipped: false });
 
     if (withTipped) {
+      const s3 = new THREE.Group();
+      s3.position.set(x - 0.58, 0.36, z + 0.68);
+      s3.rotation.set(0, 0.6, Math.PI / 2);
       const d3 = new THREE.Mesh(drumGeo, drumRustMat);
-      d3.rotation.z = Math.PI / 2;
-      d3.rotation.y = 0.6;
-      d3.position.set(x - 0.55, 0.34, z + 0.65);
-      scene.add(d3);
+      s3.add(d3);
+      scene.add(s3);
+      decorativeDrumSlots.push({ group: s3, placeholder: d3, tipped: true });
     }
 
-    obstacles.push({ minX: x - 0.6, maxX: x + 1.1, minZ: z - 0.45, maxZ: z + 0.85, maxY: 1.0 });
+    obstacles.push({ minX: x - 0.6, maxX: x + 1.15, minZ: z - 0.45, maxZ: z + 0.85, maxY: 1.0 });
   }
 
   addDrumCluster(-9.2, 13.5, true);
@@ -717,16 +751,35 @@ export function buildWorld(scene) {
     [19.5, 10.5],
   ];
 
+  const hazardBandGeo = new THREE.CylinderGeometry(0.39, 0.39, 0.16, 12, 1, true);
+  const hazardBandMat = new THREE.MeshBasicMaterial({
+    color: 0xf5b942,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+  });
+
   fuelBarrelCoords.forEach(([bx, bz], idx) => {
     const id = idx + 1;
-    const mesh = new THREE.Mesh(drumGeo, [fuelBarrelMat, fuelCapMat, fuelCapMat]);
-    mesh.position.set(bx, 0.52, bz);
-    mesh.scale.set(1.12, 1.08, 1.12);
-    scene.add(mesh);
+    const group = new THREE.Group();
+    group.position.set(bx, 0, bz);
+    scene.add(group);
+
+    // Fallback cylinder until barrel-01-polyhaven.glb finishes loading
+    const placeholder = new THREE.Mesh(drumGeo, [fuelBarrelMat, fuelCapMat, fuelCapMat]);
+    placeholder.position.y = 0.52;
+    placeholder.scale.set(1.12, 1.08, 1.12);
+    group.add(placeholder);
+
+    // Subtle glowing yellow danger ring around middle so explosive barrels stand out in dark fog
+    const hazardRing = new THREE.Mesh(hazardBandGeo, hazardBandMat);
+    hazardRing.position.y = 0.52;
+    hazardRing.visible = false; // Enabled once realistic GLB barrel mounts
+    group.add(hazardRing);
 
     // Small warning spark puff mesh (shown when damaged once!)
     const warnFlame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.14, 0.36, 5),
+      new THREE.ConeGeometry(0.14, 0.38, 5),
       new THREE.MeshBasicMaterial({
         color: 0xff9d2e,
         transparent: true,
@@ -735,24 +788,630 @@ export function buildWorld(scene) {
         depthWrite: false,
       })
     );
-    warnFlame.position.set(0, 0.62, 0);
+    warnFlame.position.set(0, 1.16, 0);
     warnFlame.visible = false;
-    mesh.add(warnFlame);
+    group.add(warnFlame);
 
     const barrel = {
       id,
-      mesh,
+      mesh: group,
+      placeholder,
+      hazardRing,
+      hitMeshes: [placeholder],
       warnFlame,
       position: new THREE.Vector3(bx, 0.52, bz),
       hp: 40,
       maxHp: 40,
       alive: true,
     };
-    mesh.userData = { barrel };
-    shootableMeshes.push(mesh);
+    placeholder.userData = { barrel };
+    shootableMeshes.push(placeholder);
     explosiveBarrels.push(barrel);
     explosiveBarrelsById.set(id, barrel);
   });
+
+  // =========================================================================
+  // 7. LOAD REAL POLYHAVEN GLB PROPS: barrel-01-polyhaven.glb & television-01-polyhaven.glb
+  // =========================================================================
+  const propLoader = new GLTFLoader();
+  propLoader.setMeshoptDecoder(MeshoptDecoder);
+
+  // A) Load Realistic Fuel Barrel GLB -> mount on explosive barrels (red tinted) & decorative clusters!
+  propLoader.load(
+    "./glb/barrel-01-polyhaven.glb",
+    (gltf) => {
+      const naturalProto = normalizeGlbToHeight(gltf.scene, 1.04);
+
+      // Build a shared crimson-tinted danger material clone for explosive barrels
+      const dangerProto = naturalProto.clone(true);
+      const dangerMatCache = new Map();
+      dangerProto.traverse((child) => {
+        if (child.isMesh && child.material) {
+          const srcMat = child.material;
+          let dMat = dangerMatCache.get(srcMat);
+          if (!dMat) {
+            dMat = srcMat.clone();
+            if (dMat.color) dMat.color.setHex(0xe84838);
+            if (dMat.emissive) {
+              dMat.emissive.setHex(0x4a0a06);
+              dMat.emissiveIntensity = 0.4;
+            }
+            dangerMatCache.set(srcMat, dMat);
+          }
+          child.material = dMat;
+        }
+      });
+
+      // Upgrade all 10 shootable explosive fuel barrels
+      for (const barrel of explosiveBarrels) {
+        barrel.mesh.remove(barrel.placeholder);
+        const oldIdx = shootableMeshes.indexOf(barrel.placeholder);
+        if (oldIdx >= 0) shootableMeshes.splice(oldIdx, 1);
+
+        const clone = dangerProto.clone(true);
+        barrel.hitMeshes = [];
+        clone.traverse((child) => {
+          if (child.isMesh) {
+            child.userData = { barrel };
+            child.visible = barrel.alive;
+            barrel.hitMeshes.push(child);
+            shootableMeshes.push(child);
+          }
+        });
+        barrel.mesh.add(clone);
+        barrel.hazardRing.visible = barrel.alive;
+      }
+
+      // Upgrade decorative oil drum clusters with natural PolyHaven barrel!
+      for (const slot of decorativeDrumSlots) {
+        slot.group.remove(slot.placeholder);
+        const oldIdx = shootableMeshes.indexOf(slot.placeholder);
+        if (oldIdx >= 0) shootableMeshes.splice(oldIdx, 1);
+
+        const clone = naturalProto.clone(true);
+        if (slot.tipped) clone.position.y = -0.52;
+        clone.traverse((child) => {
+          if (child.isMesh) shootableMeshes.push(child);
+        });
+        slot.group.add(clone);
+      }
+      console.log("[DEAD SECTOR] Loaded barrel-01-polyhaven.glb");
+    },
+    undefined,
+    (err) => console.warn("[DEAD SECTOR] Failed to load barrel-01-polyhaven.glb:", err)
+  );
+
+  // B) Load Realistic Retro CRT Television GLB -> place on tables, crates & ground with eerie flicker glow!
+  const tvFlickers = [];
+  const tvGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x7ceeff,
+    transparent: true,
+    opacity: 0.22,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const tvGlowGeo = new THREE.PlaneGeometry(0.95, 0.95);
+
+  const tvPlacements = [
+    { x: -6.4, y: 0.845, z: -1.65, rotY: 1.15 },
+    { x: 6.4, y: 0.845, z: 1.85, rotY: -1.95 },
+    { x: -1.7, y: 0.845, z: -15.2, rotY: 0.2 },
+    { x: 2.1, y: 0.845, z: 15.5, rotY: 3.05 },
+    { x: -16.2, y: 0.845, z: -6.3, rotY: 0.9 },
+    { x: 16.5, y: 0.845, z: 6.0, rotY: -2.2 },
+    { x: -6.5, y: 1.4, z: -6.5, rotY: 0.78 }, // perched on central supply crate!
+    { x: 5.1, y: 0.0, z: 8.6, rotY: -2.4, tiltZ: 0.22 }, // abandoned on the ground near barricade!
+  ];
+
+  propLoader.load(
+    "./glb/television-01-polyhaven.glb",
+    (gltf) => {
+      const tvProto = normalizeGlbToHeight(gltf.scene, 0.56);
+
+      for (const cfg of tvPlacements) {
+        const holder = new THREE.Group();
+        holder.position.set(cfg.x, cfg.y, cfg.z);
+        holder.rotation.y = cfg.rotY;
+        if (cfg.tiltZ) holder.rotation.z = cfg.tiltZ;
+
+        const clone = tvProto.clone(true);
+        clone.traverse((child) => {
+          if (child.isMesh) shootableMeshes.push(child);
+        });
+        holder.add(clone);
+
+        // Subtle ghostly cyan CRT static floor/table glow (zero PointLight cost!)
+        const glow = new THREE.Mesh(tvGlowGeo, tvGlowMat.clone());
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.set(0, 0.02, 0.28);
+        holder.add(glow);
+        tvFlickers.push({ glow, phase: Math.random() * Math.PI * 2 });
+
+        scene.add(holder);
+      }
+      console.log("[DEAD SECTOR] Loaded television-01-polyhaven.glb");
+    },
+    undefined,
+    (err) => console.warn("[DEAD SECTOR] Failed to load television-01-polyhaven.glb:", err)
+  );
+
+  // C) Load Retro Boombox Radios (boombox-polyhaven.glb) around tables, fire barrels & trucks!
+  const boomboxPlacements = [
+    { x: -7.1, y: 0.845, z: -2.0, rotY: 0.45 },
+    { x: 7.1, y: 0.845, z: 2.2, rotY: -2.5 },
+    { x: 6.8, y: 1.4, z: 6.2, rotY: -0.9 }, // on supply crate
+    { x: -4.8, y: 0.0, z: 3.1, rotY: 0.7 }, // beside central fire barrel
+    { x: 1.8, y: 0.845, z: 15.9, rotY: 2.8 },
+    { x: -16.8, y: 0.845, z: -6.6, rotY: 1.1 },
+  ];
+
+  propLoader.load(
+    "./glb/boombox-polyhaven.glb",
+    (gltf) => {
+      const bbProto = normalizeGlbToHeight(gltf.scene, 0.4);
+      for (const cfg of boomboxPlacements) {
+        const holder = new THREE.Group();
+        holder.position.set(cfg.x, cfg.y, cfg.z);
+        holder.rotation.y = cfg.rotY;
+        const clone = bbProto.clone(true);
+        clone.traverse((child) => {
+          if (child.isMesh) shootableMeshes.push(child);
+        });
+        holder.add(clone);
+        scene.add(holder);
+      }
+      console.log("[DEAD SECTOR] Loaded boombox-polyhaven.glb");
+    },
+    undefined,
+    (err) => console.warn("[DEAD SECTOR] Failed to load boombox-polyhaven.glb:", err)
+  );
+
+  // D) Dynamic Breakable Wooden Supply Crates (wooden-crate-01-polyhaven.glb)
+  // Randomly appear on the ground -> smash with gun or katana for Medkits & Ammo!
+  let supplyCrateProto = null;
+  const supplyCrates = [];
+  const supplyCratesById = new Map();
+  const woodSplinters = [];
+  const crateRespawnQueue = [];
+  let nextCrateId = 1;
+
+  const crateFallbackGeo = new THREE.BoxGeometry(0.95, 0.56, 0.62);
+  const crateGlowRingGeo = new THREE.RingGeometry(0.55, 0.78, 12);
+  const crateGlowRingMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf6b,
+    transparent: true,
+    opacity: 0.25,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const splinterGeo = new THREE.BoxGeometry(0.28, 0.045, 0.09);
+  const splinterMat = new THREE.MeshStandardMaterial({ color: 0x6b4d2e, roughness: 0.88 });
+
+  function mountCrateGlb(crate, proto) {
+    if (crate.placeholder) {
+      crate.mesh.remove(crate.placeholder);
+      const oldIdx = shootableMeshes.indexOf(crate.placeholder);
+      if (oldIdx >= 0) shootableMeshes.splice(oldIdx, 1);
+      crate.placeholder = null;
+    }
+    const clone = proto.clone(true);
+    crate.hitMeshes = [];
+    clone.traverse((child) => {
+      if (child.isMesh) {
+        child.userData = { supplyCrate: crate };
+        child.visible = crate.alive;
+        crate.hitMeshes.push(child);
+        shootableMeshes.push(child);
+      }
+    });
+    crate.mesh.add(clone);
+  }
+
+  propLoader.load(
+    "./glb/wooden-crate-01-polyhaven.glb",
+    (gltf) => {
+      supplyCrateProto = normalizeGlbToHeight(gltf.scene, 0.62);
+      for (const c of supplyCrates) {
+        if (c.alive) mountCrateGlb(c, supplyCrateProto);
+      }
+      console.log("[DEAD SECTOR] Loaded wooden-crate-01-polyhaven.glb");
+    },
+    undefined,
+    (err) => console.warn("[DEAD SECTOR] Failed to load wooden-crate-01-polyhaven.glb:", err)
+  );
+
+  function pickFreeCrateSpot() {
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const x = (Math.random() - 0.5) * 44;
+      const z = (Math.random() - 0.5) * 44;
+      if (Math.hypot(x, z) < 5.5) continue; // Keep center spawn square clear
+      const p = new THREE.Vector3(x, 0, z);
+      const origX = p.x;
+      const origZ = p.z;
+      resolveCircleObstacles(p, 1.15, obstacles);
+      if (Math.hypot(p.x - origX, p.z - origZ) > 0.1) continue;
+      // Avoid crowding existing crates
+      const tooClose = supplyCrates.some((c) => c.alive && c.position.distanceTo(p) < 4.5);
+      if (!tooClose) return p;
+    }
+    return new THREE.Vector3((Math.random() - 0.5) * 28, 0, (Math.random() - 0.5) * 28);
+  }
+
+  function spawnSupplyCrate(id, x, z, rotY = Math.random() * Math.PI * 2) {
+    if (supplyCratesById.has(id)) return supplyCratesById.get(id);
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+    scene.add(group);
+
+    // Faint warm ground highlight ring so lootable wooden crates are easy to spot in dark corners!
+    const ring = new THREE.Mesh(crateGlowRingGeo, crateGlowRingMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.018;
+    group.add(ring);
+
+    const crate = {
+      id,
+      mesh: group,
+      placeholder: null,
+      hitMeshes: [],
+      position: new THREE.Vector3(x, 0.3, z),
+      rotY,
+      hp: 45,
+      maxHp: 45,
+      alive: true,
+    };
+
+    if (supplyCrateProto) {
+      mountCrateGlb(crate, supplyCrateProto);
+    } else {
+      const ph = new THREE.Mesh(crateFallbackGeo, crateMat);
+      ph.position.y = 0.28;
+      ph.userData = { supplyCrate: crate };
+      group.add(ph);
+      crate.placeholder = ph;
+      crate.hitMeshes.push(ph);
+      shootableMeshes.push(ph);
+    }
+
+    supplyCrates.push(crate);
+    supplyCratesById.set(id, crate);
+    return crate;
+  }
+
+  function spawnRandomSupplyCrate() {
+    const pos = pickFreeCrateSpot();
+    const id = nextCrateId++;
+    return spawnSupplyCrate(id, Number(pos.x.toFixed(2)), Number(pos.z.toFixed(2)), Number((Math.random() * Math.PI * 2).toFixed(2)));
+  }
+
+  function spawnWoodSplinters(pos, matList = null, count = 12) {
+    const mats = matList && matList.length > 0 ? matList : [splinterMat];
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(splinterGeo, mats[i % mats.length]);
+      m.position.set(pos.x, 0.35 + Math.random() * 0.32, pos.z);
+      m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      scene.add(m);
+      woodSplinters.push({
+        mesh: m,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 7.8,
+          2.6 + Math.random() * 4.8,
+          (Math.random() - 0.5) * 7.8
+        ),
+        spin: new THREE.Vector3(
+          (Math.random() - 0.5) * 16,
+          (Math.random() - 0.5) * 16,
+          (Math.random() - 0.5) * 16
+        ),
+        life: 1.6 + Math.random() * 0.8,
+      });
+    }
+    while (woodSplinters.length > 72) {
+      const old = woodSplinters.shift();
+      scene.remove(old.mesh);
+    }
+  }
+
+  function breakSupplyCrate(crate, onBreakCallback, queueRespawn = true) {
+    if (!crate || !crate.alive) return false;
+    crate.alive = false;
+    crate.hp = 0;
+    for (const hm of crate.hitMeshes) {
+      hm.visible = false;
+      const idx = shootableMeshes.indexOf(hm);
+      if (idx >= 0) shootableMeshes.splice(idx, 1);
+    }
+    scene.remove(crate.mesh);
+    supplyCratesById.delete(crate.id);
+    const cIdx = supplyCrates.indexOf(crate);
+    if (cIdx >= 0) supplyCrates.splice(cIdx, 1);
+
+    spawnWoodSplinters(crate.position);
+    if (queueRespawn) {
+      crateRespawnQueue.push(11 + Math.random() * 6);
+    }
+    if (onBreakCallback) onBreakCallback(crate);
+    return true;
+  }
+
+  function damageSupplyCrate(crate, dmg, onBreakCallback) {
+    if (!crate || !crate.alive) return false;
+    crate.hp -= dmg;
+    if (crate.hp <= 0) {
+      return breakSupplyCrate(crate, onBreakCallback, true);
+    }
+    // Quick rattle jolt when shot/slashed
+    crate.mesh.rotation.z = (Math.random() - 0.5) * 0.14;
+    setTimeout(() => {
+      if (crate.alive) crate.mesh.rotation.z = 0;
+    }, 80);
+    return false;
+  }
+
+  function breakSupplyCrateById(id, onBreakCallback) {
+    const c = supplyCratesById.get(id);
+    if (c) return breakSupplyCrate(c, onBreakCallback, false);
+    return false;
+  }
+
+  function clearSupplyCrates() {
+    crateRespawnQueue.length = 0;
+    for (const c of supplyCrates) {
+      for (const hm of c.hitMeshes) {
+        const idx = shootableMeshes.indexOf(hm);
+        if (idx >= 0) shootableMeshes.splice(idx, 1);
+      }
+      scene.remove(c.mesh);
+    }
+    supplyCrates.length = 0;
+    supplyCratesById.clear();
+  }
+
+  function resetSupplyCrates(count = 7) {
+    clearSupplyCrates();
+    nextCrateId = 1;
+    const spawned = [];
+    for (let i = 0; i < count; i++) {
+      spawned.push(spawnRandomSupplyCrate());
+    }
+    return spawned;
+  }
+
+  function exportSupplyCrates() {
+    return supplyCrates
+      .filter((c) => c.alive)
+      .map((c) => ({
+        id: c.id,
+        x: Number(c.position.x.toFixed(2)),
+        z: Number(c.position.z.toFixed(2)),
+        ry: Number(c.rotY.toFixed(2)),
+      }));
+  }
+
+  function syncSupplyCrates(list) {
+    clearSupplyCrates();
+    for (const item of list || []) {
+      spawnSupplyCrate(item.id, item.x, item.z, item.ry || 0);
+    }
+  }
+
+  // E) Destructible PolyHaven Props: Cardboard Boxes, Modern Armchairs & Oak Wine Barrels!
+  // All shootable, slashable, and blastable by fuel barrel explosions!
+  const PROP_TYPES = {
+    cardboard: {
+      path: "./glb/cardboard-box-01-polyhaven.glb",
+      height: 0.58,
+      hp: 24,
+      radius: 0.36,
+      label: "紙箱",
+      sparkColor: 0xb89265,
+      debrisMats: [
+        new THREE.MeshStandardMaterial({ color: 0xa68358, roughness: 0.92 }),
+        new THREE.MeshStandardMaterial({ color: 0x7d603d, roughness: 0.95 }),
+      ],
+      debrisCount: 10,
+      lootChance: 0.22,
+      fallbackGeo: new THREE.BoxGeometry(0.56, 0.56, 0.56),
+    },
+    chair: {
+      path: "./glb/modern-arm-chair-01-polyhaven.glb",
+      height: 0.94,
+      hp: 45,
+      radius: 0.46,
+      label: "扶手椅",
+      sparkColor: 0x8a7e75,
+      debrisMats: [
+        new THREE.MeshStandardMaterial({ color: 0x4b4852, roughness: 0.9 }),
+        new THREE.MeshStandardMaterial({ color: 0x6b4d2e, roughness: 0.86 }),
+      ],
+      debrisCount: 12,
+      lootChance: 0.18,
+      fallbackGeo: new THREE.BoxGeometry(0.76, 0.88, 0.74),
+    },
+    wineBarrel: {
+      path: "./glb/wine-barrel-01-polyhaven.glb",
+      height: 0.96,
+      hp: 55,
+      radius: 0.44,
+      label: "橡木桶",
+      sparkColor: 0x7a4e2d,
+      debrisMats: [
+        new THREE.MeshStandardMaterial({ color: 0x5c3c22, roughness: 0.88 }),
+        new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.55, metalness: 0.65 }),
+        new THREE.MeshStandardMaterial({ color: 0x6e1020, roughness: 0.4 }),
+      ],
+      debrisCount: 14,
+      lootChance: 0.28,
+      fallbackGeo: new THREE.CylinderGeometry(0.36, 0.34, 0.94, 8),
+    },
+  };
+
+  const destructibleProps = [];
+  const destructiblePropsById = new Map();
+
+  const destructiblePlacements = [
+    // Cardboard boxes (9)
+    { kind: "cardboard", x: -5.4, z: -2.9, rotY: 0.35 },
+    { kind: "cardboard", x: 5.5, z: 3.0, rotY: -0.6 },
+    { kind: "cardboard", x: -2.4, z: -14.2, rotY: 0.85 },
+    { kind: "cardboard", x: 3.1, z: 14.3, rotY: 2.1 },
+    { kind: "cardboard", x: -11.4, z: -5.4, rotY: 0.2 },
+    { kind: "cardboard", x: 11.2, z: 5.6, rotY: -1.1 },
+    { kind: "cardboard", x: -15.0, z: -8.2, rotY: 1.4 },
+    { kind: "cardboard", x: 15.2, z: 8.1, rotY: -0.4 },
+    { kind: "cardboard", x: -7.2, z: 8.6, rotY: 0.7 },
+
+    // Modern armchairs (7)
+    { kind: "chair", x: -8.2, z: -3.2, rotY: 0.75 },
+    { kind: "chair", x: 8.3, z: 3.3, rotY: -2.35 },
+    { kind: "chair", x: -3.4, z: -15.8, rotY: 0.25 },
+    { kind: "chair", x: 3.6, z: 16.0, rotY: 2.95 },
+    { kind: "chair", x: -14.8, z: -5.2, rotY: 1.15 },
+    { kind: "chair", x: 14.8, z: 5.0, rotY: -1.95 },
+    { kind: "chair", x: 5.4, z: -8.8, rotY: -0.65 },
+
+    // Oak wine barrels (8)
+    { kind: "wineBarrel", x: -8.8, z: 4.4, rotY: 0.4 },
+    { kind: "wineBarrel", x: 8.8, z: -4.4, rotY: 1.2 },
+    { kind: "wineBarrel", x: -9.8, z: -9.6, rotY: 0.9 },
+    { kind: "wineBarrel", x: 9.8, z: 9.6, rotY: 2.4 },
+    { kind: "wineBarrel", x: -13.2, z: 10.6, rotY: 0.1 },
+    { kind: "wineBarrel", x: 13.2, z: -10.6, rotY: 1.8 },
+    { kind: "wineBarrel", x: -5.8, z: -19.2, rotY: 0.5 },
+    { kind: "wineBarrel", x: 5.8, z: 19.2, rotY: 2.7 },
+  ];
+
+  destructiblePlacements.forEach((pCfg, idx) => {
+    const id = idx + 1;
+    const tCfg = PROP_TYPES[pCfg.kind];
+    const group = new THREE.Group();
+    group.position.set(pCfg.x, 0, pCfg.z);
+    group.rotation.y = pCfg.rotY || 0;
+    scene.add(group);
+
+    const ph = new THREE.Mesh(tCfg.fallbackGeo, tCfg.debrisMats[0]);
+    ph.position.y = tCfg.height * 0.5;
+    group.add(ph);
+
+    const obs = {
+      minX: pCfg.x - tCfg.radius,
+      maxX: pCfg.x + tCfg.radius,
+      minZ: pCfg.z - tCfg.radius,
+      maxZ: pCfg.z + tCfg.radius,
+      maxY: tCfg.height,
+    };
+    obstacles.push(obs);
+
+    const prop = {
+      id,
+      kind: pCfg.kind,
+      label: tCfg.label,
+      sparkColor: tCfg.sparkColor,
+      lootChance: tCfg.lootChance,
+      mesh: group,
+      placeholder: ph,
+      hitMeshes: [ph],
+      obstacle: obs,
+      position: new THREE.Vector3(pCfg.x, tCfg.height * 0.5, pCfg.z),
+      hp: tCfg.hp,
+      maxHp: tCfg.hp,
+      alive: true,
+    };
+
+    ph.userData = { destructibleProp: prop };
+    shootableMeshes.push(ph);
+    destructibleProps.push(prop);
+    destructiblePropsById.set(id, prop);
+  });
+
+  // Load all 3 PolyHaven destructible GLB models & swap onto placed props
+  for (const [kindKey, tCfg] of Object.entries(PROP_TYPES)) {
+    propLoader.load(
+      tCfg.path,
+      (gltf) => {
+        const proto = normalizeGlbToHeight(gltf.scene, tCfg.height);
+        for (const prop of destructibleProps) {
+          if (prop.kind !== kindKey) continue;
+          if (prop.placeholder) {
+            prop.mesh.remove(prop.placeholder);
+            const oldIdx = shootableMeshes.indexOf(prop.placeholder);
+            if (oldIdx >= 0) shootableMeshes.splice(oldIdx, 1);
+            prop.placeholder = null;
+          }
+          const clone = proto.clone(true);
+          prop.hitMeshes = [];
+          clone.traverse((child) => {
+            if (child.isMesh) {
+              child.userData = { destructibleProp: prop };
+              child.visible = prop.alive;
+              prop.hitMeshes.push(child);
+              shootableMeshes.push(child);
+            }
+          });
+          prop.mesh.add(clone);
+        }
+        console.log(`[DEAD SECTOR] Loaded ${tCfg.path}`);
+      },
+      undefined,
+      (err) => console.warn(`[DEAD SECTOR] Failed to load ${tCfg.path}:`, err)
+    );
+  }
+
+  function setDestructibleVisibility(prop, visible) {
+    prop.mesh.visible = visible;
+    for (let i = 0; i < prop.hitMeshes.length; i++) {
+      prop.hitMeshes[i].visible = visible;
+    }
+  }
+
+  function breakDestructibleProp(prop, onBreakCallback) {
+    if (!prop || !prop.alive) return false;
+    prop.alive = false;
+    prop.hp = 0;
+    setDestructibleVisibility(prop, false);
+
+    const oi = obstacles.indexOf(prop.obstacle);
+    if (oi >= 0) obstacles.splice(oi, 1);
+
+    const tCfg = PROP_TYPES[prop.kind];
+    spawnWoodSplinters(prop.position, tCfg ? tCfg.debrisMats : null, tCfg ? tCfg.debrisCount : 12);
+
+    if (onBreakCallback) onBreakCallback(prop);
+    return true;
+  }
+
+  function damageDestructibleProp(prop, dmg, onBreakCallback) {
+    if (!prop || !prop.alive) return false;
+    prop.hp -= dmg;
+    if (prop.hp <= 0) {
+      return breakDestructibleProp(prop, onBreakCallback);
+    }
+    // Tactile rattle jolt on hit
+    prop.mesh.rotation.z = (Math.random() - 0.5) * 0.16;
+    setTimeout(() => {
+      if (prop.alive) prop.mesh.rotation.z = 0;
+    }, 80);
+    return false;
+  }
+
+  function breakDestructiblePropById(id, onBreakCallback) {
+    const prop = destructiblePropsById.get(id);
+    if (prop) return breakDestructibleProp(prop, onBreakCallback);
+    return false;
+  }
+
+  function respawnDestructibleProps() {
+    for (const prop of destructibleProps) {
+      prop.alive = true;
+      prop.hp = prop.maxHp;
+      prop.mesh.rotation.z = 0;
+      setDestructibleVisibility(prop, true);
+      if (obstacles.indexOf(prop.obstacle) < 0) {
+        obstacles.push(prop.obstacle);
+      }
+    }
+  }
 
   function spawnBarrelExplosionVfx(pos) {
     // Multi-layer fireball (blazing orange outer + white-hot core + expanding ground shockwave ring)
@@ -828,11 +1487,21 @@ export function buildWorld(scene) {
     }
   }
 
+  function setBarrelVisibility(barrel, visible) {
+    barrel.mesh.visible = visible;
+    if (barrel.hazardRing && barrel.hitMeshes[0] !== barrel.placeholder) {
+      barrel.hazardRing.visible = visible;
+    }
+    for (let i = 0; i < barrel.hitMeshes.length; i++) {
+      barrel.hitMeshes[i].visible = visible;
+    }
+  }
+
   function detonateBarrel(barrel, onExplodeCallback) {
     if (!barrel || !barrel.alive) return false;
     barrel.alive = false;
     barrel.hp = 0;
-    barrel.mesh.visible = false;
+    setBarrelVisibility(barrel, false);
     barrel.warnFlame.visible = false;
 
     spawnBarrelExplosionVfx(barrel.position);
@@ -875,7 +1544,7 @@ export function buildWorld(scene) {
     for (const b of explosiveBarrels) {
       b.alive = true;
       b.hp = b.maxHp;
-      b.mesh.visible = true;
+      setBarrelVisibility(b, true);
       b.warnFlame.visible = false;
     }
   }
@@ -1267,6 +1936,36 @@ export function buildWorld(scene) {
       }
     }
 
+    // Flicker ghostly CRT static glow around PolyHaven TVs
+    for (let i = 0; i < tvFlickers.length; i++) {
+      const tv = tvFlickers[i];
+      const f = 0.12 + 0.14 * Math.abs(Math.sin(elapsed * 16 + tv.phase) * Math.cos(elapsed * 5.3 + tv.phase));
+      tv.glow.material.opacity = f;
+    }
+
+    // Update flying wood splinters from shattered supply crates
+    for (let i = woodSplinters.length - 1; i >= 0; i--) {
+      const sp = woodSplinters[i];
+      sp.life -= dt;
+      if (sp.life <= 0) {
+        scene.remove(sp.mesh);
+        woodSplinters.splice(i, 1);
+      } else {
+        sp.vel.y -= 15 * dt;
+        sp.mesh.position.addScaledVector(sp.vel, dt);
+        sp.mesh.rotation.x += sp.spin.x * dt;
+        sp.mesh.rotation.y += sp.spin.y * dt;
+        sp.mesh.rotation.z += sp.spin.z * dt;
+        if (sp.mesh.position.y < 0.04) {
+          sp.mesh.position.y = 0.04;
+          sp.vel.y *= -0.3;
+          sp.vel.x *= 0.55;
+          sp.vel.z *= 0.55;
+          sp.spin.multiplyScalar(0.4);
+        }
+      }
+    }
+
     // Gentle dust drift
     const posAttr = dustParticles.geometry.attributes.position;
     for (let i = 0; i < particleCount; i++) {
@@ -1277,14 +1976,37 @@ export function buildWorld(scene) {
     posAttr.needsUpdate = true;
   }
 
+  function tickCrateRespawns(dt, onSpawnCallback) {
+    for (let i = crateRespawnQueue.length - 1; i >= 0; i--) {
+      crateRespawnQueue[i] -= dt;
+      if (crateRespawnQueue[i] <= 0) {
+        crateRespawnQueue.splice(i, 1);
+        const created = spawnRandomSupplyCrate();
+        if (onSpawnCallback) onSpawnCallback(created);
+      }
+    }
+  }
+
   return {
     obstacles,
     shootableMeshes,
     spawnPoints,
     explosiveBarrels,
+    supplyCrates,
+    destructibleProps,
     damageBarrel,
     detonateBarrelById,
     respawnBarrels,
+    spawnSupplyCrate,
+    damageSupplyCrate,
+    breakSupplyCrateById,
+    resetSupplyCrates,
+    exportSupplyCrates,
+    syncSupplyCrates,
+    tickCrateRespawns,
+    damageDestructibleProp,
+    breakDestructiblePropById,
+    respawnDestructibleProps,
     update,
   };
 }

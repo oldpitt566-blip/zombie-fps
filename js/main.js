@@ -265,6 +265,7 @@ const net = new NetworkManager({
       wave: zombies.wave,
       players: playersPayload,
       pickups: zombies.exportPickups(),
+      crates: world.exportSupplyCrates(),
       zSnapshot: zombies.exportSnapshot(),
     });
   },
@@ -356,6 +357,24 @@ const net = new NetworkManager({
     });
   },
 
+  onClientCrateHit: (entry, crateId, dmg) => {
+    if (!net.isHost || state === "gameover") return;
+    const c = world.supplyCrates.find((item) => item.id === crateId);
+    if (!c || !c.alive) return;
+    world.damageSupplyCrate(c, Math.min(90, Math.max(5, Number(dmg) || 30)), (brokenCrate) => {
+      handleCrateBreak(brokenCrate);
+    });
+  },
+
+  onClientPropHit: (entry, propId, dmg) => {
+    if (!net.isHost || state === "gameover") return;
+    const p = world.destructibleProps.find((item) => item.id === propId);
+    if (!p || !p.alive) return;
+    world.damageDestructibleProp(p, Math.min(90, Math.max(5, Number(dmg) || 30)), (brokenProp) => {
+      handlePropBreak(brokenProp);
+    });
+  },
+
   // Client-side callbacks
   onMatchStart: (msg) => {
     audio.init();
@@ -368,10 +387,14 @@ const net = new NetworkManager({
     weapon.reset();
     zombies.reset();
     world.respawnBarrels();
+    world.respawnDestructibleProps();
     zombies.wave = msg.wave || 1;
     if (msg.zSnapshot) zombies.applySnapshot(msg.zSnapshot);
     if (msg.pickups) {
       for (const p of msg.pickups) zombies.spawnPickup(p.id, p.pType, p.x, p.z);
+    }
+    if (msg.crates) {
+      world.syncSupplyCrates(msg.crates);
     }
     if (msg.players) {
       latestSquadList = msg.players;
@@ -414,6 +437,23 @@ const net = new NetworkManager({
     }
     if (msg.kind === "barrelRespawn") {
       world.respawnBarrels();
+      world.respawnDestructibleProps();
+      return;
+    }
+    if (msg.kind === "crateBreak") {
+      world.breakSupplyCrateById(msg.crateId, () => {
+        audio.playWoodBreak("wood");
+      });
+      return;
+    }
+    if (msg.kind === "propBreak") {
+      world.breakDestructiblePropById(msg.propId, (p) => {
+        audio.playWoodBreak(p.kind);
+      });
+      return;
+    }
+    if (msg.kind === "crateSpawn") {
+      world.spawnSupplyCrate(msg.id, msg.x, msg.z, msg.ry || 0);
       return;
     }
     zombies.applyRemoteEvent(msg);
@@ -540,6 +580,18 @@ function handleBarrelExplode(barrel, creditClientEntry = null) {
   }
 
   const { killedZombies } = zombies.explodeAtPosition(barrel.position, 7.4, 320);
+
+  // Fuel barrel explosions also shatter nearby wooden supply crates & destructible props!
+  for (const crate of [...world.supplyCrates]) {
+    if (crate.alive && crate.position.distanceTo(barrel.position) < 6.8) {
+      world.damageSupplyCrate(crate, 999, (brokenCrate) => handleCrateBreak(brokenCrate));
+    }
+  }
+  for (const prop of world.destructibleProps) {
+    if (prop.alive && prop.position.distanceTo(barrel.position) < 7.0) {
+      world.damageDestructibleProp(prop, 999, (brokenProp) => handlePropBreak(brokenProp));
+    }
+  }
   if (killedZombies.length > 0) {
     let totalPts = 0;
     for (const z of killedZombies) totalPts += z.score + 25;
@@ -562,12 +614,56 @@ function handleBarrelExplode(barrel, creditClientEntry = null) {
   }
 }
 
+function handleCrateBreak(crate) {
+  audio.playWoodBreak("wood");
+  const loot = zombies.spawnLootAt(crate.position);
+  hud.pushFeed(
+    loot === "medkit" ? "📦 打爆木箱！掉落醫療包！" : "📦 打爆木箱！掉落彈藥箱！",
+    "pickup"
+  );
+  if (net.isHost) {
+    net.broadcast({ t: "zEvent", kind: "crateBreak", crateId: crate.id });
+  }
+}
+
+function handlePropBreak(prop) {
+  audio.playWoodBreak(prop.kind);
+  if (Math.random() < (prop.lootChance || 0.2)) {
+    const loot = zombies.spawnLootAt(prop.position);
+    hud.pushFeed(
+      `💥 打爆${prop.label}！意外找到${loot === "medkit" ? "醫療包" : "彈藥"}！`,
+      "pickup"
+    );
+  }
+  if (net.isHost) {
+    net.broadcast({ t: "zEvent", kind: "propBreak", propId: prop.id });
+  }
+}
+
 weapon.onBarrelHit = (barrel, dmg, hitPoint) => {
   hud.flashHitmarker(false);
   if (net.isClient) {
     net.sendToHost({ t: "barrelHit", barrelId: barrel.id, dmg });
   } else {
     world.damageBarrel(barrel, dmg, (explodedBarrel) => handleBarrelExplode(explodedBarrel, null));
+  }
+};
+
+weapon.onCrateHit = (crate, dmg) => {
+  hud.flashHitmarker(false);
+  if (net.isClient) {
+    net.sendToHost({ t: "crateHit", crateId: crate.id, dmg });
+  } else {
+    world.damageSupplyCrate(crate, dmg, (brokenCrate) => handleCrateBreak(brokenCrate));
+  }
+};
+
+weapon.onPropHit = (prop, dmg) => {
+  hud.flashHitmarker(false);
+  if (net.isClient) {
+    net.sendToHost({ t: "propHit", propId: prop.id, dmg });
+  } else {
+    world.damageDestructibleProp(prop, dmg, (brokenProp) => handlePropBreak(brokenProp));
   }
 };
 
@@ -619,6 +715,8 @@ function startHostCoopMatch() {
   weapon.reset();
   zombies.reset();
   world.respawnBarrels();
+  world.respawnDestructibleProps();
+  world.resetSupplyCrates(7);
   hasStartedOnce = true;
   net.matchStarted = true;
 
@@ -638,6 +736,7 @@ function startHostCoopMatch() {
     wave: 1,
     players: playersPayload,
     pickups: [],
+    crates: world.exportSupplyCrates(),
   });
   renderLobby({ code: net.roomCode, role: "host", players: net.roster, started: true });
   canvas.requestPointerLock();
@@ -668,6 +767,8 @@ function startSoloMatch() {
   weapon.reset();
   zombies.reset();
   world.respawnBarrels();
+  world.respawnDestructibleProps();
+  world.resetSupplyCrates(7);
   hasStartedOnce = true;
 
   zombies.startWave(1, (w) => {
@@ -1119,6 +1220,7 @@ function animate() {
           },
           onWaveBanner: (nextWave) => {
             world.respawnBarrels();
+            world.respawnDestructibleProps();
             hud.showBanner(`WAVE ${nextWave}`, 2.4);
             hud.pushFeed(`第 ${nextWave} 波喪屍來襲！（汽油桶已重新補充）`);
             if (net.isHost) {
@@ -1130,6 +1232,20 @@ function animate() {
         extraTargets,
         squadCount
       );
+
+      // Respawn shattered wooden supply crates dynamically over time!
+      world.tickCrateRespawns(dt, (created) => {
+        if (net.isHost) {
+          net.broadcast({
+            t: "zEvent",
+            kind: "crateSpawn",
+            id: created.id,
+            x: Number(created.position.x.toFixed(2)),
+            z: Number(created.position.z.toFixed(2)),
+            ry: Number(created.rotY.toFixed(2)),
+          });
+        }
+      });
 
       // Host periodic network broadcasts (20Hz players, 15Hz zombies)
       if (net.isHost) {

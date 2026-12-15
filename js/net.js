@@ -263,6 +263,12 @@ export class NetworkManager {
       case "barrelHit":
         if (this.cb.onClientBarrelHit) this.cb.onClientBarrelHit(entry, msg.barrelId, msg.dmg);
         break;
+      case "crateHit":
+        if (this.cb.onClientCrateHit) this.cb.onClientCrateHit(entry, msg.crateId, msg.dmg);
+        break;
+      case "propHit":
+        if (this.cb.onClientPropHit) this.cb.onClientPropHit(entry, msg.propId, msg.dmg);
+        break;
     }
   }
 

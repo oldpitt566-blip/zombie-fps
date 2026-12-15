@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const WEAPON_CONFIGS = {
   rifle: {
@@ -45,21 +47,21 @@ const WEAPON_CONFIGS = {
   },
   knife: {
     id: "knife",
-    name: "戰術軍刀",
+    name: "古董武士刀",
     isMelee: true,
-    damage: 58,
+    damage: 72,
     headshotMult: 2.0,
-    fireRate: 0.42,
-    range: 2.65,
+    fireRate: 0.44,
+    range: 3.15,
     magSize: 0,
     maxReserve: 0,
     startReserve: 0,
     reloadTime: 0,
-    recoilPitch: 0.018,
-    recoilYaw: 0.01,
+    recoilPitch: 0.022,
+    recoilYaw: 0.012,
     auto: false,
-    hipPos: new THREE.Vector3(0.25, -0.24, -0.38),
-    adsPos: new THREE.Vector3(0.18, -0.2, -0.34),
+    hipPos: new THREE.Vector3(0.3, -0.32, -0.44),
+    adsPos: new THREE.Vector3(0.22, -0.26, -0.4),
     laserOrigin: new THREE.Vector3(0, 0, 0),
     ejectOrigin: new THREE.Vector3(0, 0, 0),
   },
@@ -209,48 +211,94 @@ function buildShotgunMesh() {
 
 function buildKnifeMesh() {
   const group = new THREE.Group();
+
+  // Fallback placeholder blade until antique-katana-01-polyhaven.glb finishes loading
+  const fallback = new THREE.Group();
   const handleMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.85 });
-  const guardMat = new THREE.MeshStandardMaterial({ color: 0x2c323b, roughness: 0.45, metalness: 0.78 });
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xcbd4e0, roughness: 0.22, metalness: 0.92 });
-  const edgeMat = new THREE.MeshBasicMaterial({ color: 0xeef5ff });
+  const guardMat = new THREE.MeshStandardMaterial({ color: 0xb89640, roughness: 0.4, metalness: 0.8 });
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xd6dfe8, roughness: 0.2, metalness: 0.92 });
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.24, 8), handleMat);
+  handle.position.y = -0.1;
+  fallback.add(handle);
+  const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.014, 10), guardMat);
+  tsuba.position.y = 0.03;
+  fallback.add(tsuba);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.68, 0.034), bladeMat);
+  blade.position.y = 0.38;
+  fallback.add(blade);
+  group.add(fallback);
 
-  // Tactical ribbed handle
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.16, 8), handleMat);
-  handle.position.set(0, -0.07, 0.04);
-  handle.rotation.x = 0.25;
-  group.add(handle);
+  // Load real PolyHaven Antique Katana GLB and auto-orient grip at -Y, blade rising along +Y!
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.load(
+    "./glb/antique-katana-01-polyhaven.glb",
+    (gltf) => {
+      const root = gltf.scene;
+      root.updateMatrixWorld(true);
 
-  // Pommel cap
-  const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.022, 0.044), guardMat);
-  pommel.position.set(0, -0.15, 0.06);
-  group.add(pommel);
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
 
-  // Crossguard
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.02, 0.095), guardMat);
-  guard.position.set(0, 0.015, 0.015);
-  group.add(guard);
+      // Measure radial width in lower half vs upper half along Y to detect where the wider tsuba/hilt sits!
+      let lowWidthSum = 0;
+      let lowCount = 0;
+      let highWidthSum = 0;
+      let highCount = 0;
+      const vTmp = new THREE.Vector3();
 
-  // Tanto blade body
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.26, 0.052), bladeMat);
-  blade.position.set(0, 0.15, -0.015);
-  blade.rotation.x = -0.12;
-  group.add(blade);
+      root.traverse((obj) => {
+        if (obj.isMesh && obj.geometry && obj.geometry.attributes.position) {
+          const pos = obj.geometry.attributes.position;
+          const step = Math.max(1, Math.floor(pos.count / 600));
+          for (let i = 0; i < pos.count; i += step) {
+            vTmp.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+            const radial = Math.hypot(vTmp.x - center.x, vTmp.z - center.z);
+            if (vTmp.y < center.y) {
+              lowWidthSum += radial;
+              lowCount++;
+            } else {
+              highWidthSum += radial;
+              highCount++;
+            }
+          }
+        }
+      });
 
-  // Sharp angled blade tip
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.095, 4), bladeMat);
-  tip.scale.set(0.32, 1, 0.95);
-  tip.position.set(0, 0.32, -0.036);
-  tip.rotation.x = -0.12;
-  group.add(tip);
+      const lowAvg = lowCount > 0 ? lowWidthSum / lowCount : 1;
+      const highAvg = highCount > 0 ? highWidthSum / highCount : 0;
+      const hiltAtBottom = highAvg > lowAvg;
 
-  // Gleaming razor edge strip
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.25, 0.007), edgeMat);
-  edge.position.set(0, 0.15, -0.042);
-  edge.rotation.x = -0.12;
-  group.add(edge);
+      const wrap = new THREE.Group();
+      wrap.add(root);
+      // Center katana and orient grip/tsuba at -Y (bottom hand) with blade rising along +Y!
+      root.position.set(-center.x, -center.y, -center.z);
+      if (!hiltAtBottom) {
+        wrap.rotation.z = Math.PI;
+      }
 
-  // Tilt slightly forward ready to slash
-  group.rotation.set(-0.35, 0.28, 0.15);
+      // Scale katana to ~0.95m first-person sword length
+      const scale = 0.95 / Math.max(0.001, size.y);
+      const holder = new THREE.Group();
+      holder.add(wrap);
+      holder.scale.setScalar(scale);
+      // Shift upward so handle sits in bottom-right hand, tsuba guard is visible, & gleaming blade rises into view
+      holder.position.set(0, 0.28, 0);
+      holder.rotation.y = -Math.PI / 2;
+
+      group.remove(fallback);
+      group.add(holder);
+      console.log("[DEAD SECTOR] Loaded antique-katana-01-polyhaven.glb");
+    },
+    undefined,
+    (err) => console.warn("[DEAD SECTOR] Failed to load antique-katana-01-polyhaven.glb:", err)
+  );
+
+  // Classic first-person samurai ready stance (tilted forward-left)
+  group.rotation.set(-0.42, 0.22, 0.22);
   return group;
 }
 
@@ -472,6 +520,8 @@ export class WeaponSystem {
     this.onClientHit = null;
     this.onClientKick = null;
     this.onBarrelHit = null;
+    this.onCrateHit = null;
+    this.onPropHit = null;
 
     this.switchWeapon("rifle", true);
   }
@@ -650,7 +700,11 @@ export class WeaponSystem {
       if (zHits.length > 0) {
         const hit = zHits[0];
         const zInfo = hit.object.userData;
-        if (zInfo && zInfo.zombie && !hitZombies.has(zInfo.zombie)) {
+        if (zInfo && zInfo.ambientRat && zInfo.ambientRat.alive) {
+          zombieManager.killAmbientRat(zInfo.ambientRat, this.raycaster.ray.direction);
+          this._spawnParticles(hit.point, 0x990b15, 7, 0.9);
+          anyFleshHit = true;
+        } else if (zInfo && zInfo.zombie && !hitZombies.has(zInfo.zombie)) {
           hitZombies.add(zInfo.zombie);
           const z = zInfo.zombie;
           const part = zInfo.part || "body";
@@ -719,8 +773,21 @@ export class WeaponSystem {
         }
       } else if (!sparkSpawned && ox === 0 && oy === 0) {
         const wHits = this.raycaster.intersectObjects(worldMeshes, false);
-        if (wHits.length > 0) {
-          this._spawnParticles(wHits[0].point, 0xffd680, 6, 0.9);
+        const wHit = wHits.find((h) => h.object.visible !== false);
+        if (wHit) {
+          const ud = wHit.object.userData;
+          if (ud && ud.supplyCrate && ud.supplyCrate.alive) {
+            this._spawnParticles(wHit.point, 0x9c7444, 10, 1.15);
+            if (this.onCrateHit) this.onCrateHit(ud.supplyCrate, cfg.damage, wHit.point.clone());
+          } else if (ud && ud.destructibleProp && ud.destructibleProp.alive) {
+            this._spawnParticles(wHit.point, ud.destructibleProp.sparkColor || 0x9c7444, 10, 1.15);
+            if (this.onPropHit) this.onPropHit(ud.destructibleProp, cfg.damage, wHit.point.clone());
+          } else if (ud && ud.barrel && ud.barrel.alive) {
+            this._spawnParticles(wHit.point, 0xff9f2e, 10, 1.25);
+            if (this.onBarrelHit) this.onBarrelHit(ud.barrel, cfg.damage, wHit.point.clone());
+          } else {
+            this._spawnParticles(wHit.point, 0xffd680, 6, 0.9);
+          }
           sparkSpawned = true;
         }
       }
@@ -798,11 +865,26 @@ export class WeaponSystem {
         endPoint = hit.point;
         const zInfo = hit.object.userData;
 
-        if (zInfo && zInfo.barrel && zInfo.barrel.alive) {
+        if (zInfo && zInfo.ambientRat && zInfo.ambientRat.alive) {
+          zombieManager.killAmbientRat(zInfo.ambientRat, this.raycaster.ray.direction);
+          this._spawnParticles(hit.point, 0x990b15, 7, 0.9);
+        } else if (zInfo && zInfo.barrel && zInfo.barrel.alive) {
           this._spawnParticles(hit.point, 0xff9f2e, 10, 1.3);
           anyHit = true;
           if (this.onBarrelHit) {
             this.onBarrelHit(zInfo.barrel, cfg.damage, hit.point.clone());
+          }
+        } else if (zInfo && zInfo.supplyCrate && zInfo.supplyCrate.alive) {
+          this._spawnParticles(hit.point, 0x9c7444, 9, 1.1);
+          anyHit = true;
+          if (this.onCrateHit) {
+            this.onCrateHit(zInfo.supplyCrate, cfg.damage, hit.point.clone());
+          }
+        } else if (zInfo && zInfo.destructibleProp && zInfo.destructibleProp.alive) {
+          this._spawnParticles(hit.point, zInfo.destructibleProp.sparkColor || 0x9c7444, 9, 1.1);
+          anyHit = true;
+          if (this.onPropHit) {
+            this.onPropHit(zInfo.destructibleProp, cfg.damage, hit.point.clone());
           }
         } else if (zInfo && zInfo.zombie) {
           const z = zInfo.zombie;
@@ -1049,7 +1131,9 @@ export class WeaponSystem {
         this._laserHasHit = true;
         this._laserHitZombie = !!(
           firstVis.object.userData &&
-          (firstVis.object.userData.zombie || firstVis.object.userData.barrel)
+          (firstVis.object.userData.zombie ||
+            firstVis.object.userData.barrel ||
+            firstVis.object.userData.supplyCrate)
         );
       } else {
         this._laserEndCache

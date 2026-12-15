@@ -725,6 +725,46 @@ export class SoundEngine {
     }
   }
 
+  /**
+   * Creepy high-pitched mutant sewer rat squeak & hiss (stereo-panned!)
+   */
+  playRatSqueak(proximity = 0.7, pan = 0) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const prox = Math.max(0.15, Math.min(1.0, proximity));
+    const panner = this._createPanner(pan);
+    panner.connect(this.masterComp);
+
+    const chirps = 1 + Math.floor(Math.random() * 2);
+    let cursor = now + 0.01;
+    for (let c = 0; c < chirps; c++) {
+      const dur = 0.09 + Math.random() * 0.06;
+
+      // High breathy rodent hiss/squeak filtered noise
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      const fStart = 2800 + Math.random() * 900;
+      bp.frequency.setValueAtTime(fStart, cursor);
+      bp.frequency.exponentialRampToValueAtTime(fStart * 0.58, cursor + dur);
+      bp.Q.setValueAtTime(6.5, cursor);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, cursor);
+      g.gain.linearRampToValueAtTime(0.28 * prox, cursor + dur * 0.22);
+      g.gain.exponentialRampToValueAtTime(0.001, cursor + dur);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(panner);
+      src.start(cursor, Math.random() * 0.7, dur + 0.02);
+
+      cursor += dur + 0.045;
+    }
+  }
+
   playEmptyClick() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -1106,6 +1146,65 @@ export class SoundEngine {
       oGain.connect(this.masterComp);
       osc.start(now + 0.03);
       osc.stop(now + 0.25);
+    }
+  }
+
+  /**
+   * Realistic shattering prop smash (wood crate, cardboard box, armchair, or oak wine barrel!)
+   */
+  playWoodBreak(kind = "wood") {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    let snaps;
+    if (kind === "cardboard") {
+      // Crisp hollow cardboard tear + light thump
+      snaps = [
+        { off: 0, freq: 1650, dur: 0.1, vol: 0.42 },
+        { off: 0.03, freq: 980, dur: 0.12, vol: 0.36 },
+        { off: 0.07, freq: 520, dur: 0.13, vol: 0.28 },
+      ];
+    } else if (kind === "chair") {
+      // Muffled cushion thud + wooden chair leg snap
+      snaps = [
+        { off: 0, freq: 440, dur: 0.16, vol: 0.5 },
+        { off: 0.03, freq: 1320, dur: 0.11, vol: 0.44 },
+        { off: 0.075, freq: 740, dur: 0.15, vol: 0.34 },
+      ];
+    } else if (kind === "wineBarrel") {
+      // Heavy hollow oak barrel stave burst + wine splash hiss
+      snaps = [
+        { off: 0, freq: 520, dur: 0.19, vol: 0.62 },
+        { off: 0.03, freq: 1180, dur: 0.13, vol: 0.48 },
+        { off: 0.07, freq: 2100, dur: 0.22, vol: 0.34 },
+      ];
+    } else {
+      snaps = [
+        { off: 0, freq: 920, dur: 0.14, vol: 0.55 },
+        { off: 0.035, freq: 1450, dur: 0.11, vol: 0.42 },
+        { off: 0.08, freq: 620, dur: 0.18, vol: 0.36 },
+      ];
+    }
+
+    for (const s of snaps) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.pinkNoiseBuffer || this.noiseBuffer;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(s.freq, now + s.off);
+      bp.frequency.exponentialRampToValueAtTime(s.freq * 0.42, now + s.off + s.dur);
+      bp.Q.setValueAtTime(kind === "cardboard" ? 0.9 : 1.4, now + s.off);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(s.vol, now + s.off);
+      g.gain.exponentialRampToValueAtTime(0.001, now + s.off + s.dur);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterComp);
+      g.connect(this.reverbNode);
+      src.start(now + s.off, Math.random() * 0.6, s.dur + 0.02);
     }
   }
 }
