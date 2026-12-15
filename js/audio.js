@@ -227,4 +227,156 @@ export class SoundEngine {
     osc.start(now);
     osc.stop(now + 1.0);
   }
+
+  playExplosion() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(520, now);
+    filter.frequency.exponentialRampToValueAtTime(90, now + 0.55);
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.55, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.6);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+
+    const oGain = this.ctx.createGain();
+    oGain.gain.setValueAtTime(0.5, now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+
+    osc.connect(oGain);
+    oGain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.5);
+  }
+
+  playDismember(isHead = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Wet splat noise burst
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(isHead ? 1100 : 820, now);
+    filter.frequency.exponentialRampToValueAtTime(240, now + 0.22);
+    filter.Q.setValueAtTime(1.2, now);
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(isHead ? 0.45 : 0.32, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + (isHead ? 0.28 : 0.2));
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.3);
+
+    // Bone snap / pop
+    const osc = this.ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(isHead ? 420 : 300, now);
+    osc.frequency.exponentialRampToValueAtTime(65, now + 0.14);
+
+    const oGain = this.ctx.createGain();
+    oGain.gain.setValueAtTime(isHead ? 0.38 : 0.26, now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+    osc.connect(oGain);
+    oGain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  playKnifeSlash(hitFlesh = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Sharp steel air whoosh
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(2400, now);
+    filter.frequency.exponentialRampToValueAtTime(680, now + 0.14);
+    filter.Q.setValueAtTime(1.8, now);
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.26, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.16);
+
+    if (hitFlesh) {
+      // Wet blade slice crunch
+      const osc = this.ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(480, now + 0.02);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.13);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.24, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + 0.02);
+      osc.stop(now + 0.15);
+    }
+  }
+
+  playKick(hitTarget = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Leg swing whoosh
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(hitTarget ? 900 : 520, now);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(hitTarget ? 0.34 : 0.18, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.17);
+
+    if (hitTarget) {
+      // Heavy chest impact boom
+      const osc = this.ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(155, now + 0.03);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.22);
+      const oGain = this.ctx.createGain();
+      oGain.gain.setValueAtTime(0.55, now + 0.03);
+      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(oGain);
+      oGain.connect(this.ctx.destination);
+      osc.start(now + 0.03);
+      osc.stop(now + 0.25);
+    }
+  }
 }

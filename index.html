@@ -26,7 +26,7 @@
     <!-- Top Left: Motion Tracker Radar -->
     <div id="radar-container">
       <canvas id="radar-canvas" width="136" height="136"></canvas>
-      <div class="radar-label">MOTION TRACKER</div>
+      <div class="radar-label">MOTION TRACKER · <span id="fps-counter">-- FPS</span></div>
     </div>
 
     <!-- Top Center: Wave & Score -->
@@ -48,6 +48,7 @@
     <!-- Center Announcements -->
     <div id="wave-banner" class="hidden">WAVE 1</div>
     <div id="kill-feed"></div>
+    <div id="damage-numbers"></div>
 
     <!-- Dynamic Crosshair -->
     <div id="crosshair">
@@ -91,15 +92,16 @@
     <!-- Bottom Right: Weapon & Ammo -->
     <div id="weapon-panel">
       <div class="weapon-slots">
-        <span id="slot-1" class="slot active">[1] 突擊步槍</span>
-        <span id="slot-2" class="slot">[2] 戰術霰彈</span>
+        <span id="slot-1" class="slot active">[1] 步槍</span>
+        <span id="slot-2" class="slot">[2] 霰彈</span>
+        <span id="slot-3" class="slot">[3] 戰術刀</span>
       </div>
       <div class="ammo-readout">
         <span id="ammo-mag">30</span>
         <span class="ammo-sep">/</span>
         <span id="ammo-reserve">120</span>
       </div>
-      <div id="ammo-hint" class="ammo-hint">左鍵射擊 · 右鍵瞄準 · R 換彈</div>
+      <div id="ammo-hint" class="ammo-hint">左鍵攻擊 · 右鍵瞄準 · Q/V 飛踢 · R 換彈</div>
     </div>
   </div>
 
@@ -119,8 +121,18 @@
         <div class="ctrl"><kbd>滑鼠左鍵</kbd><span>射擊</span></div>
         <div class="ctrl"><kbd>滑鼠右鍵</kbd><span>精準瞄準 (ADS)</span></div>
         <div class="ctrl"><kbd>R</kbd><span>裝填彈藥</span></div>
-        <div class="ctrl"><kbd>1 / 2 / 滾輪</kbd><span>切換步槍 / 霰彈槍</span></div>
+        <div class="ctrl"><kbd>1 / 2 / 3 / 滾輪</kbd><span>步槍 / 霰彈 / 戰術刀</span></div>
+        <div class="ctrl"><kbd>Q / V</kbd><span>飛踢擊倒喪屍</span></div>
         <div class="ctrl"><kbd>F</kbd><span>開關手電筒</span></div>
+      </div>
+
+      <div class="quality-row">
+        <span class="quality-label">效能 / 畫質設定：</span>
+        <div class="quality-btns">
+          <button type="button" class="q-btn" data-quality="low">低（最順暢）</button>
+          <button type="button" class="q-btn active" data-quality="medium">中（推薦）</button>
+          <button type="button" class="q-btn" data-quality="high">高（動態陰影）</button>
+        </div>
       </div>
 
       <button id="start-btn" class="primary-btn">進入封鎖區</button>

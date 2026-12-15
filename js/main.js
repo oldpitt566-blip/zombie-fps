@@ -7,16 +7,19 @@ import { ZombieManager } from "./zombies.js";
 import { HudController } from "./hud.js";
 
 const canvas = document.getElementById("game-canvas");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: false,
+  powerPreference: "high-performance",
+});
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = false;
+renderer.shadowMap.type = THREE.BasicShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.08;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 130);
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 110);
 
 const audio = new SoundEngine();
 const world = buildWorld(scene);
@@ -24,6 +27,54 @@ const player = new PlayerController(camera, scene);
 const weapon = new WeaponSystem(camera, scene, audio);
 const zombies = new ZombieManager(scene, world, audio);
 const hud = new HudController();
+
+// Graphics Quality presets (Low / Medium / High)
+const qualityButtons = document.querySelectorAll(".q-btn");
+function applyQuality(level) {
+  const prevShadow = renderer.shadowMap.enabled;
+  const dpr = window.devicePixelRatio || 1;
+  if (level === "low") {
+    renderer.setPixelRatio(Math.min(dpr, 0.78));
+    renderer.shadowMap.enabled = false;
+    player.flashlight.castShadow = false;
+  } else if (level === "high") {
+    renderer.setPixelRatio(Math.min(dpr, 1.35));
+    renderer.shadowMap.enabled = true;
+    player.flashlight.castShadow = true;
+  } else {
+    level = "medium";
+    renderer.setPixelRatio(Math.min(dpr, 1.0));
+    renderer.shadowMap.enabled = false;
+    player.flashlight.castShadow = false;
+  }
+  if (prevShadow !== renderer.shadowMap.enabled) {
+    scene.traverse((obj) => {
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => (m.needsUpdate = true));
+        else obj.material.needsUpdate = true;
+      }
+    });
+  }
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  try {
+    localStorage.setItem("dead_sector_quality", level);
+  } catch (_) {}
+  qualityButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.quality === level));
+}
+
+qualityButtons.forEach((btn) => {
+  btn.addEventListener("click", () => applyQuality(btn.dataset.quality));
+});
+
+let savedQuality = "medium";
+try {
+  savedQuality = localStorage.getItem("dead_sector_quality") || "medium";
+} catch (_) {}
+applyQuality(savedQuality);
+
+const fpsCounterEl = document.getElementById("fps-counter");
+let fpsFrames = 0;
+let fpsAccum = 0;
 
 let state = "menu"; // "menu" | "playing" | "paused" | "gameover"
 let hasStartedOnce = false;
@@ -108,9 +159,12 @@ window.addEventListener("mouseup", (e) => {
 
 window.addEventListener("contextmenu", (e) => e.preventDefault());
 
+const WEAPON_ORDER = ["rifle", "shotgun", "knife"];
 window.addEventListener("wheel", (e) => {
   if (state !== "playing") return;
-  const next = weapon.currentId === "rifle" ? "shotgun" : "rifle";
+  const idx = WEAPON_ORDER.indexOf(weapon.currentId);
+  const delta = e.deltaY >= 0 ? 1 : -1;
+  const next = WEAPON_ORDER[(idx + delta + WEAPON_ORDER.length) % WEAPON_ORDER.length];
   weapon.switchWeapon(next);
 });
 
@@ -145,6 +199,13 @@ window.addEventListener("keydown", (e) => {
       break;
     case "Digit2":
       weapon.switchWeapon("shotgun");
+      break;
+    case "Digit3":
+      weapon.switchWeapon("knife");
+      break;
+    case "KeyQ":
+    case "KeyV":
+      weapon.tryKick(player, zombies, handleKickHit);
       break;
     case "KeyF":
       player.toggleFlashlight();
@@ -183,17 +244,78 @@ window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-function handleShotHit({ isHeadshot, killed, zombie }) {
+function handleKickHit(kickedList) {
+  hud.flashHitmarker(false);
+  let knockedCount = 0;
+  for (const item of kickedList) {
+    const z = item.zombie;
+    const pos = z.position.clone();
+    pos.y = 1.25;
+    hud.spawnDamageNumber(pos, camera, 16, false);
+
+    if (item.killed) {
+      kills += 1;
+      score += z.score;
+      hud.pushFeed(`飛踢終結 ${z.label} (+${z.score})`, "pickup");
+    } else {
+      knockedCount += 1;
+    }
+
+    if (item.splashKills && item.splashKills.length > 0) {
+      for (const sk of item.splashKills) {
+        kills += 1;
+        score += sk.score;
+        hud.pushFeed(`毒液連鎖擊殺 ${sk.label} (+${sk.score})`, "blast");
+      }
+    }
+  }
+  if (knockedCount > 0) {
+    hud.pushFeed(knockedCount > 1 ? `飛踢擊倒 ${knockedCount} 隻喪屍！` : "飛踢擊倒喪屍！", "pickup");
+  }
+}
+
+function handleShotHit({
+  zombie,
+  totalDamage,
+  isHeadshot,
+  killed,
+  headExploded,
+  severedParts,
+  splashKills,
+  hitPoint,
+}) {
   hud.flashHitmarker(isHeadshot);
+  hud.spawnDamageNumber(hitPoint, camera, totalDamage, isHeadshot);
+
+  if (severedParts && severedParts.length > 0) {
+    for (const partLabel of severedParts) {
+      score += 35;
+      hud.pushFeed(`轟斷 ${zombie.label} 的${partLabel}！(+35)`, "headshot");
+    }
+  }
+
   if (killed) {
     kills += 1;
     const bonus = isHeadshot ? Math.round(zombie.score * 0.5) : 0;
     score += zombie.score + bonus;
-    if (isHeadshot) {
+    if (headExploded) {
+      headshots += 1;
+      hud.pushFeed(`爆頭碎裂 ${zombie.label} (+${zombie.score + bonus})`, "headshot");
+    } else if (isHeadshot) {
       headshots += 1;
       hud.pushFeed(`爆頭擊殺 ${zombie.label} (+${zombie.score + bonus})`, "headshot");
+    } else if (zombie.explosive) {
+      hud.pushFeed(`引爆 ${zombie.label}！(+${zombie.score})`, "blast");
     } else {
       hud.pushFeed(`擊殺 ${zombie.label} (+${zombie.score})`);
+    }
+  }
+
+  if (splashKills && splashKills.length > 0) {
+    for (const sk of splashKills) {
+      kills += 1;
+      score += sk.score;
+      hud.pushFeed(`毒液連鎖擊殺 ${sk.label} (+${sk.score})`, "blast");
     }
   }
 }
@@ -223,13 +345,21 @@ function animate() {
   const dt = Math.min(0.05, clock.getDelta());
   elapsed += dt;
 
+  fpsFrames += 1;
+  fpsAccum += dt;
+  if (fpsAccum >= 0.5) {
+    if (fpsCounterEl) fpsCounterEl.textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
+    fpsFrames = 0;
+    fpsAccum = 0;
+  }
+
   world.update(dt, elapsed);
 
   if (state === "playing") {
     weapon.holder.visible = true;
     player.update(dt, world.obstacles, weapon.isAiming);
     weapon.update(dt, player, zombies, world.shootableMeshes, handleShotHit);
-    zombies.update(dt, elapsed, player, weapon, {
+    zombies.update(dt, elapsed, player, weapon, camera, {
       onPlayerHit: (dmg) => {
         audio.playPlayerHurt();
         hud.flashDamage();
@@ -254,9 +384,12 @@ function animate() {
     hud.update(dt, elapsed, player, weapon, zombies, score);
   } else if (state === "menu") {
     weapon.holder.visible = false;
+    weapon.setLaserVisible(false);
     // Atmospheric slow orbit camera behind title overlay
     camera.position.set(Math.sin(elapsed * 0.14) * 14, 5.2, Math.cos(elapsed * 0.14) * 14);
     camera.lookAt(0, 1.4, 0);
+  } else {
+    weapon.setLaserVisible(false);
   }
 
   renderer.render(scene, camera);

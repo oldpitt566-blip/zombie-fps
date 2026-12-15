@@ -32,25 +32,20 @@ export class PlayerController {
       jump: false,
     };
 
-    // Tactical Flashlight attached to camera
+    // Tactical Flashlight attached to camera (shadow map sized cleanly & controllable via quality setting)
     this.flashlightOn = true;
-    this.flashlight = new THREE.SpotLight(0xfff4dd, 52, 42, Math.PI / 5.4, 0.58, 1.35);
+    this.flashlight = new THREE.SpotLight(0xfff4dd, 56, 44, Math.PI / 5.2, 0.58, 1.35);
     this.flashlight.position.set(0.16, -0.1, -0.1);
-    this.flashlight.castShadow = true;
-    this.flashlight.shadow.mapSize.set(1024, 1024);
+    this.flashlight.castShadow = false; // Enabled automatically in High quality mode
+    this.flashlight.shadow.mapSize.set(512, 512);
     this.flashlight.shadow.camera.near = 0.5;
-    this.flashlight.shadow.camera.far = 42;
+    this.flashlight.shadow.camera.far = 40;
 
     this.flashlightTarget = new THREE.Object3D();
     this.flashlightTarget.position.set(0, -0.05, -10);
     this.camera.add(this.flashlight);
     this.camera.add(this.flashlightTarget);
     this.flashlight.target = this.flashlightTarget;
-
-    // Subtle close-range fill light when flashlight is on so nearby surfaces aren't pitch black
-    this.closeGlow = new THREE.PointLight(0xffeed4, 1.2, 6, 1.8);
-    this.closeGlow.position.set(0, -0.05, -0.35);
-    this.camera.add(this.closeGlow);
 
     scene.add(this.camera);
     this.reset();
@@ -79,7 +74,6 @@ export class PlayerController {
 
   _syncFlashlight() {
     this.flashlight.visible = this.flashlightOn;
-    this.closeGlow.visible = this.flashlightOn;
   }
 
   onMouseMove(dx, dy, sensitivity = 0.0021) {

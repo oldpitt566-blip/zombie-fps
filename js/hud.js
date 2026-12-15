@@ -12,6 +12,7 @@ export class HudController {
     this.scoreEl = document.getElementById("score-value");
     this.waveBanner = document.getElementById("wave-banner");
     this.killFeed = document.getElementById("kill-feed");
+    this.damageNumbers = document.getElementById("damage-numbers");
 
     this.crosshair = document.getElementById("crosshair");
     this.hitmarker = document.getElementById("hitmarker");
@@ -26,6 +27,7 @@ export class HudController {
 
     this.slot1 = document.getElementById("slot-1");
     this.slot2 = document.getElementById("slot-2");
+    this.slot3 = document.getElementById("slot-3");
     this.ammoMag = document.getElementById("ammo-mag");
     this.ammoReserve = document.getElementById("ammo-reserve");
 
@@ -112,6 +114,26 @@ export class HudController {
     }, 3200);
   }
 
+  spawnDamageNumber(worldPos, camera, amount, isHeadshot = false) {
+    if (!this.damageNumbers || !worldPos) return;
+    const projected = worldPos.clone().project(camera);
+    if (projected.z > 1) return; // behind camera
+
+    const x = (projected.x * 0.5 + 0.5) * window.innerWidth + (Math.random() - 0.5) * 20;
+    const y = (-projected.y * 0.5 + 0.5) * window.innerHeight - 10;
+
+    const el = document.createElement("div");
+    el.className = isHeadshot ? "dmg-pop crit" : "dmg-pop";
+    el.textContent = isHeadshot ? `${amount}!` : `${amount}`;
+    el.style.left = `${x.toFixed(0)}px`;
+    el.style.top = `${y.toFixed(0)}px`;
+    this.damageNumbers.appendChild(el);
+
+    setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 660);
+  }
+
   update(dt, elapsed, player, weapon, zombieManager, score) {
     // Top stats
     this.waveEl.textContent = String(zombieManager.wave);
@@ -138,9 +160,17 @@ export class HudController {
     // Weapon & ammo
     this.slot1.classList.toggle("active", weapon.currentId === "rifle");
     this.slot2.classList.toggle("active", weapon.currentId === "shotgun");
-    this.ammoMag.textContent = String(weapon.ammo.mag);
-    this.ammoReserve.textContent = String(weapon.ammo.reserve);
-    this.ammoMag.classList.toggle("low", weapon.ammo.mag <= Math.ceil(weapon.config.magSize * 0.25));
+    if (this.slot3) this.slot3.classList.toggle("active", weapon.currentId === "knife");
+
+    if (weapon.config.isMelee) {
+      this.ammoMag.textContent = "∞";
+      this.ammoReserve.textContent = "近戰";
+      this.ammoMag.classList.remove("low");
+    } else {
+      this.ammoMag.textContent = String(weapon.ammo.mag);
+      this.ammoReserve.textContent = String(weapon.ammo.reserve);
+      this.ammoMag.classList.toggle("low", weapon.ammo.mag <= Math.ceil(weapon.config.magSize * 0.25));
+    }
 
     // Reload bar
     if (weapon.reloading) {
@@ -151,10 +181,11 @@ export class HudController {
     }
 
     // Dynamic crosshair spread
-    const baseSpread = weapon.currentId === "shotgun" ? 16 : 7;
-    const spreadPx = weapon.isAiming
-      ? Math.max(3, baseSpread * 0.45)
-      : baseSpread + player.moveSpeedRatio * 8 + weapon.kickZ * 90;
+    const baseSpread = weapon.currentId === "shotgun" ? 16 : weapon.config.isMelee ? 4 : 7;
+    const spreadPx =
+      weapon.isAiming && !weapon.config.isMelee
+        ? Math.max(3, baseSpread * 0.45)
+        : baseSpread + player.moveSpeedRatio * 8 + weapon.kickZ * 90;
     this.crosshair.style.setProperty("--spread", `${spreadPx.toFixed(1)}px`);
     this.crosshair.style.opacity = weapon.isAiming ? "0.55" : "0.95";
 
@@ -256,9 +287,10 @@ export class HudController {
 
       const px = cx + (rx / range) * maxR;
       const py = cy + (rz / range) * maxR;
-      ctx.fillStyle = z.type === "brute" ? "#ff9f1c" : "#ff4252";
+      ctx.fillStyle =
+        z.type === "brute" ? "#ff9f1c" : z.type === "bloater" ? "#62f556" : "#ff4252";
       ctx.beginPath();
-      ctx.arc(px, py, z.type === "brute" ? 4.2 : 3.0, 0, Math.PI * 2);
+      ctx.arc(px, py, z.type === "brute" ? 4.4 : z.type === "bloater" ? 3.8 : 3.0, 0, Math.PI * 2);
       ctx.fill();
     }
 

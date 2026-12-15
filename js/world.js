@@ -11,8 +11,7 @@ function createAsphaltTexture() {
   ctx.fillStyle = "#181b20";
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle asphalt grain
-  for (let i = 0; i < 16000; i++) {
+  for (let i = 0; i < 12000; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     const v = 18 + Math.floor(Math.random() * 26);
@@ -20,8 +19,7 @@ function createAsphaltTexture() {
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Cracks & grime patches
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 16; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     const r = 18 + Math.random() * 52;
@@ -34,25 +32,9 @@ function createAsphaltTexture() {
     ctx.fill();
   }
 
-  // Faint road markings / expansion joints
   ctx.strokeStyle = "rgba(45, 52, 60, 0.45)";
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, 510, 510);
-
-  ctx.strokeStyle = "rgba(15, 17, 20, 0.7)";
-  ctx.lineWidth = 1.5;
-  for (let c = 0; c < 6; c++) {
-    ctx.beginPath();
-    let cx = Math.random() * 512;
-    let cy = Math.random() * 512;
-    ctx.moveTo(cx, cy);
-    for (let s = 0; s < 7; s++) {
-      cx += (Math.random() - 0.5) * 70;
-      cy += (Math.random() - 0.5) * 70;
-      ctx.lineTo(cx, cy);
-    }
-    ctx.stroke();
-  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -70,29 +52,16 @@ function createConcreteTexture() {
   ctx.fillStyle = "#3a3f47";
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 6000; i++) {
+  for (let i = 0; i < 4500; i++) {
     const v = 45 + Math.floor(Math.random() * 34);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
     ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
   }
 
-  // Horizontal concrete slab lines
   ctx.fillStyle = "rgba(18, 20, 24, 0.55)";
   ctx.fillRect(0, 84, 256, 3);
   ctx.fillRect(0, 170, 256, 3);
 
-  // Grime streaks dripping from top
-  for (let i = 0; i < 20; i++) {
-    const x = Math.random() * 256;
-    const h = 40 + Math.random() * 140;
-    const grad = ctx.createLinearGradient(x, 0, x, h);
-    grad.addColorStop(0, "rgba(12, 14, 16, 0.48)");
-    grad.addColorStop(1, "rgba(12, 14, 16, 0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, 0, 6 + Math.random() * 10, h);
-  }
-
-  // Warning stripe near bottom
   ctx.fillStyle = "#a37b1d";
   ctx.fillRect(0, 224, 256, 20);
   ctx.fillStyle = "#16181c";
@@ -121,7 +90,6 @@ function createContainerTexture(baseHex, accentHex) {
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Corrugated vertical ribs
   for (let x = 0; x < 256; x += 16) {
     ctx.fillStyle = "rgba(0,0,0,0.28)";
     ctx.fillRect(x, 0, 5, 256);
@@ -129,8 +97,7 @@ function createContainerTexture(baseHex, accentHex) {
     ctx.fillRect(x + 5, 0, 3, 256);
   }
 
-  // Rust blotches
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 20; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
     const r = 8 + Math.random() * 26;
@@ -143,7 +110,6 @@ function createContainerTexture(baseHex, accentHex) {
     ctx.fill();
   }
 
-  // Stencil band
   ctx.fillStyle = accentHex;
   ctx.fillRect(0, 18, 256, 12);
   ctx.fillRect(0, 226, 256, 12);
@@ -162,7 +128,6 @@ function createCrateTexture() {
   ctx.fillStyle = "#52412f";
   ctx.fillRect(0, 0, 256, 256);
 
-  // Wood planks
   for (let y = 0; y < 256; y += 32) {
     ctx.fillStyle = y % 64 === 0 ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.04)";
     ctx.fillRect(0, y, 256, 30);
@@ -170,7 +135,6 @@ function createCrateTexture() {
     ctx.fillRect(0, y + 30, 256, 2);
   }
 
-  // Frame border & diagonal brace
   ctx.strokeStyle = "#33271b";
   ctx.lineWidth = 18;
   ctx.strokeRect(9, 9, 238, 238);
@@ -184,34 +148,42 @@ function createCrateTexture() {
   return tex;
 }
 
-export function buildWorld(scene) {
-  scene.background = new THREE.Color(0x05070b);
-  scene.fog = new THREE.FogExp2(0x06090f, 0.044);
+function createGlowPoolTexture(innerColor, midColor) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, innerColor);
+  grad.addColorStop(0.42, midColor);
+  grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
-  const obstacles = []; // { minX, maxX, minZ, maxZ, maxY }
+export function buildWorld(scene) {
+  scene.background = new THREE.Color(0x06080d);
+  scene.fog = new THREE.FogExp2(0x070a10, 0.04);
+
+  const obstacles = [];
   const shootableMeshes = [];
   const flickeringLights = [];
+  const torches = [];
 
-  // Lighting: eerie moonlight + dark ambient so flashlight dominates
-  const hemi = new THREE.HemisphereLight(0x3a4c6e, 0x0d1016, 0.42);
+  // Keep total real-time lights strictly small (Hemi + Moon + 5 strategic PointLights) for high FPS!
+  const hemi = new THREE.HemisphereLight(0x52678f, 0x1b171c, 0.62);
   scene.add(hemi);
 
-  const moon = new THREE.DirectionalLight(0x7d99c7, 0.45);
+  // Moon light without expensive real-time shadow pass (flashlight provides dynamic shadow when High quality)
+  const moon = new THREE.DirectionalLight(0x88a4d4, 0.5);
   moon.position.set(22, 38, -18);
-  moon.castShadow = true;
-  moon.shadow.mapSize.set(1024, 1024);
-  moon.shadow.camera.near = 5;
-  moon.shadow.camera.far = 95;
-  const d = 38;
-  moon.shadow.camera.left = -d;
-  moon.shadow.camera.right = d;
-  moon.shadow.camera.top = d;
-  moon.shadow.camera.bottom = -d;
   scene.add(moon);
 
-  // Subtle moon disk in the night sky
   const moonDisk = new THREE.Mesh(
-    new THREE.SphereGeometry(2.6, 16, 16),
+    new THREE.SphereGeometry(2.6, 12, 12),
     new THREE.MeshBasicMaterial({ color: 0xb9cce8, fog: false })
   );
   moonDisk.position.set(55, 65, -52);
@@ -222,50 +194,41 @@ export function buildWorld(scene) {
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundTex,
     roughness: 0.92,
-    metalness: 0.08,
+    metalness: 0.06,
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_HALF * 2 + 8, ARENA_HALF * 2 + 8), groundMat);
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(ARENA_HALF * 2 + 8, ARENA_HALF * 2 + 8),
+    groundMat
+  );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
   shootableMeshes.push(ground);
 
-  // Shared materials
+  // Shared obstacle materials
   const concreteTex = createConcreteTexture();
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: concreteTex,
-    roughness: 0.88,
-    metalness: 0.1,
-  });
-  const pillarMat = new THREE.MeshStandardMaterial({
-    map: concreteTex,
-    color: 0x8e97a3,
-    roughness: 0.85,
-  });
+  const wallMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.88, metalness: 0.08 });
+  const pillarMat = new THREE.MeshStandardMaterial({ map: concreteTex, color: 0x8e97a3, roughness: 0.85 });
   const containerRedMat = new THREE.MeshStandardMaterial({
     map: createContainerTexture("#5c2622", "#3a1614"),
     roughness: 0.72,
-    metalness: 0.35,
+    metalness: 0.3,
   });
   const containerBlueMat = new THREE.MeshStandardMaterial({
     map: createContainerTexture("#233b4d", "#142430"),
     roughness: 0.72,
-    metalness: 0.35,
+    metalness: 0.3,
   });
   const containerGreenMat = new THREE.MeshStandardMaterial({
     map: createContainerTexture("#2b3f2b", "#1c2b1c"),
     roughness: 0.74,
-    metalness: 0.3,
+    metalness: 0.28,
   });
-  const crateMat = new THREE.MeshStandardMaterial({
-    map: createCrateTexture(),
-    roughness: 0.86,
-  });
+  const crateMat = new THREE.MeshStandardMaterial({ map: createCrateTexture(), roughness: 0.86 });
 
   function addBox(x, y, z, w, h, dSize, mat, registerCollider = true) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, dSize), mat);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
     shootableMeshes.push(mesh);
@@ -291,139 +254,355 @@ export function buildWorld(scene) {
   addBox(-ARENA_HALF, wallH / 2, 0, wallT, wallH, span, wallMat, true);
   addBox(ARENA_HALF, wallH / 2, 0, wallT, wallH, span, wallMat, true);
 
-  // Industrial yard layout: shipping containers, concrete bunkers & cover crates
-  // Leave a clean starting zone around (0, 0)
+  // Containers & tactical barricades
   addBox(-13, 1.7, -11, 7.6, 3.4, 3.0, containerRedMat);
   addBox(14, 1.7, -13, 3.0, 3.4, 7.8, containerBlueMat);
   addBox(-15, 1.7, 13, 3.0, 3.4, 7.6, containerGreenMat);
   addBox(13, 1.7, 12, 7.8, 3.4, 3.0, containerRedMat);
 
-  // Mid-ring concrete tactical barricades (chest-high + full pillars)
   addBox(0, 0.75, -10, 5.2, 1.5, 1.0, pillarMat);
   addBox(0, 0.75, 10, 5.2, 1.5, 1.0, pillarMat);
   addBox(-10, 0.75, 0, 1.0, 1.5, 5.2, pillarMat);
   addBox(10, 0.75, 0, 1.0, 1.5, 5.2, pillarMat);
 
-  // Corner concrete pillars
   const pillarCoords = [
-    [-22, -22],
-    [22, -22],
-    [-22, 22],
-    [22, 22],
-    [0, -23],
-    [0, 23],
-    [-24, 0],
-    [24, 0],
+    [-22, -22], [22, -22], [-22, 22], [22, 22],
+    [0, -23], [0, 23], [-24, 0], [24, 0],
   ];
   for (const [px, pz] of pillarCoords) {
     addBox(px, 2.5, pz, 2.2, 5.0, 2.2, pillarMat);
   }
 
-  // Stacked supply crates for tactical cover
   addBox(-6.5, 0.7, -6.5, 1.4, 1.4, 1.4, crateMat);
   addBox(-5.0, 0.55, -6.8, 1.1, 1.1, 1.1, crateMat);
   addBox(6.8, 0.7, 6.2, 1.4, 1.4, 1.4, crateMat);
   addBox(6.6, 1.9, 6.2, 1.0, 1.0, 1.0, crateMat);
   addBox(7.2, 0.7, -6.8, 1.5, 1.4, 1.5, crateMat);
   addBox(-7.4, 0.7, 7.2, 1.5, 1.4, 1.5, crateMat);
-
-  // Outer cover clusters
   addBox(-18, 0.7, -4, 1.6, 1.4, 2.8, crateMat);
   addBox(19, 0.7, 4, 1.6, 1.4, 2.8, crateMat);
 
-  // Flickering industrial streetlamps / emergency beacons
+  // Corner beacons (visual bulbs + cheap ground glow pool; no extra PointLight needed!)
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.6, metalness: 0.7 });
+  const warmPoolTex = createGlowPoolTexture("rgba(255, 175, 70, 0.42)", "rgba(255, 110, 30, 0.16)");
+  const redPoolTex = createGlowPoolTexture("rgba(255, 55, 70, 0.38)", "rgba(200, 20, 35, 0.14)");
+  const poolGeo = new THREE.PlaneGeometry(1, 1);
+
   const lampConfigs = [
-    { x: -16, z: -16, color: 0xff8c42, intensity: 14, distance: 18, flicker: true },
-    { x: 16, z: 16, color: 0xff8c42, intensity: 13, distance: 18, flicker: true },
-    { x: 16, z: -16, color: 0xff2b3a, intensity: 11, distance: 15, flicker: true, beacon: true },
-    { x: -16, z: 16, color: 0xff2b3a, intensity: 11, distance: 15, flicker: true, beacon: true },
+    { x: -16, z: -16, color: 0xff8c42, beacon: false },
+    { x: 16, z: 16, color: 0xff8c42, beacon: false },
+    { x: 16, z: -16, color: 0xff2b3a, beacon: true },
+    { x: -16, z: 16, color: 0xff2b3a, beacon: true },
   ];
 
   for (const cfg of lampConfigs) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 5.4, 8), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 5.4, 6), poleMat);
     pole.position.set(cfg.x, 2.7, cfg.z);
     scene.add(pole);
 
     const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 10, 10),
+      new THREE.SphereGeometry(0.24, 8, 8),
       new THREE.MeshBasicMaterial({ color: cfg.color })
     );
     bulb.position.set(cfg.x, 5.45, cfg.z);
     scene.add(bulb);
 
-    const light = new THREE.PointLight(cfg.color, cfg.intensity, cfg.distance, 1.7);
-    light.position.set(cfg.x, 5.2, cfg.z);
-    scene.add(light);
+    const pool = new THREE.Mesh(
+      poolGeo,
+      new THREE.MeshBasicMaterial({
+        map: cfg.beacon ? redPoolTex : warmPoolTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(cfg.x, 0.02, cfg.z);
+    pool.scale.set(11, 11, 1);
+    scene.add(pool);
 
     flickeringLights.push({
-      light,
       bulb,
-      baseIntensity: cfg.intensity,
-      beacon: !!cfg.beacon,
+      pool,
+      beacon: cfg.beacon,
       phase: Math.random() * Math.PI * 2,
     });
   }
 
-  // Atmospheric floating ash / fog particles
-  const particleCount = 340;
+  // Torches & Fire Braziers: Shared geometries/materials + only 5 real PointLights total!
+  // All 12 torches get animated 3D flames + additive warm ground light pools + combined Points embers!
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x202329, roughness: 0.55, metalness: 0.72 });
+  const woodPostMat = new THREE.MeshStandardMaterial({ color: 0x3f2b1c, roughness: 0.88 });
+  const coalMat = new THREE.MeshBasicMaterial({ color: 0xff6224 });
+  const flameOuterMat = new THREE.MeshBasicMaterial({
+    color: 0xff5e1a,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const flameMidMat = new THREE.MeshBasicMaterial({
+    color: 0xffa726,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const flameCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xfff3b0,
+    transparent: true,
+    opacity: 0.96,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const warmGroundMat = new THREE.MeshBasicMaterial({
+    map: warmPoolTex,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  // Shared geometries for torches
+  const barrelGeo = new THREE.CylinderGeometry(0.46, 0.42, 1.15, 8);
+  const barrelCoalGeo = new THREE.CylinderGeometry(0.4, 0.36, 0.16, 8);
+  const standBaseGeo = new THREE.CylinderGeometry(0.24, 0.34, 0.22, 6);
+  const standPostGeo = new THREE.CylinderGeometry(0.08, 0.11, 2.35, 6);
+  const standCupGeo = new THREE.CylinderGeometry(0.26, 0.14, 0.32, 6);
+  const standCoalGeo = new THREE.SphereGeometry(0.18, 6, 5);
+  const flameOuterGeo = new THREE.ConeGeometry(0.26, 0.78, 6);
+  const flameMidGeo = new THREE.ConeGeometry(0.18, 0.56, 6);
+  const flameCoreGeo = new THREE.ConeGeometry(0.1, 0.34, 5);
+
+  const emberOrigins = [];
+
+  function addTorch(x, z, isBrazier = false) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    let flameY = 2.65;
+    if (isBrazier) {
+      const barrel = new THREE.Mesh(barrelGeo, ironMat);
+      barrel.position.y = 0.575;
+      group.add(barrel);
+      shootableMeshes.push(barrel);
+
+      const coals = new THREE.Mesh(barrelCoalGeo, coalMat);
+      coals.position.y = 1.14;
+      group.add(coals);
+
+      flameY = 1.32;
+      obstacles.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.5, maxZ: z + 0.5, maxY: 1.2 });
+    } else {
+      const base = new THREE.Mesh(standBaseGeo, ironMat);
+      base.position.y = 0.11;
+      group.add(base);
+
+      const post = new THREE.Mesh(standPostGeo, woodPostMat);
+      post.position.y = 1.25;
+      group.add(post);
+
+      const cup = new THREE.Mesh(standCupGeo, ironMat);
+      cup.position.y = 2.45;
+      group.add(cup);
+
+      const coals = new THREE.Mesh(standCoalGeo, coalMat);
+      coals.position.y = 2.58;
+      group.add(coals);
+
+      obstacles.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, maxY: 2.6 });
+    }
+
+    const flameScale = isBrazier ? 1.45 : 1.05;
+    const flameGroup = new THREE.Group();
+    flameGroup.position.y = flameY;
+    flameGroup.scale.setScalar(flameScale);
+
+    const outer = new THREE.Mesh(flameOuterGeo, flameOuterMat);
+    outer.position.y = 0.28;
+    flameGroup.add(outer);
+
+    const mid = new THREE.Mesh(flameMidGeo, flameMidMat);
+    mid.position.y = 0.22;
+    flameGroup.add(mid);
+
+    const core = new THREE.Mesh(flameCoreGeo, flameCoreMat);
+    core.position.y = 0.15;
+    flameGroup.add(core);
+    group.add(flameGroup);
+
+    // Zero-cost glowing warm floor pool around every torch
+    const floorGlow = new THREE.Mesh(poolGeo, warmGroundMat);
+    floorGlow.rotation.x = -Math.PI / 2;
+    floorGlow.position.y = 0.022;
+    const glowSize = isBrazier ? 9.5 : 8.0;
+    floorGlow.scale.set(glowSize, glowSize, 1);
+    group.add(floorGlow);
+
+    scene.add(group);
+    emberOrigins.push({ x, y: flameY + 0.2, z });
+
+    torches.push({
+      flameGroup,
+      baseScale: flameScale,
+      outer,
+      mid,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // 4 blazing fire barrels forming a bright central square
+  addTorch(-4.2, -4.2, true);
+  addTorch(4.2, -4.2, true);
+  addTorch(-4.2, 4.2, true);
+  addTorch(4.2, 4.2, true);
+
+  // 8 standing torches lighting key lanes
+  const torchPositions = [
+    [0, -13.5], [0, 13.5], [-13.5, 0], [13.5, 0],
+    [-10.5, -15.5], [10.5, 15.5], [17.5, -10.5], [-17.8, 10.5],
+  ];
+  for (const [tx, tz] of torchPositions) {
+    addTorch(tx, tz, false);
+  }
+
+  // Only 5 real PointLights illuminate the whole torchlit arena (fast GPU shader!)
+  const strategicLights = [
+    { x: 0, y: 3.4, z: 0, color: 0xffa447, intensity: 72, distance: 26 },
+    { x: 0, y: 3.5, z: -14.5, color: 0xff9438, intensity: 46, distance: 24 },
+    { x: 0, y: 3.5, z: 14.5, color: 0xff9438, intensity: 46, distance: 24 },
+    { x: -14.5, y: 3.5, z: 0, color: 0xff9438, intensity: 46, distance: 24 },
+    { x: 14.5, y: 3.5, z: 0, color: 0xff9438, intensity: 46, distance: 24 },
+  ].map((cfg) => {
+    const l = new THREE.PointLight(cfg.color, cfg.intensity, cfg.distance, 1.45);
+    l.position.set(cfg.x, cfg.y, cfg.z);
+    scene.add(l);
+    return { light: l, baseIntensity: cfg.intensity, phase: Math.random() * Math.PI * 2 };
+  });
+
+  // Single batched THREE.Points for ALL torch embers (1 draw call instead of 60!)
+  const embersPerTorch = 4;
+  const totalEmbers = emberOrigins.length * embersPerTorch;
+  const emberPos = new Float32Array(totalEmbers * 3);
+  const emberMeta = [];
+  for (let i = 0; i < emberOrigins.length; i++) {
+    const o = emberOrigins[i];
+    for (let k = 0; k < embersPerTorch; k++) {
+      const idx = i * embersPerTorch + k;
+      const startH = Math.random() * 2.2;
+      emberPos[idx * 3] = o.x;
+      emberPos[idx * 3 + 1] = o.y + startH;
+      emberPos[idx * 3 + 2] = o.z;
+      emberMeta.push({
+        ox: o.x,
+        oy: o.y,
+        oz: o.z,
+        speed: 0.75 + Math.random() * 0.85,
+        phase: Math.random() * Math.PI * 2,
+        maxH: 2.3 + Math.random() * 1.2,
+      });
+    }
+  }
+  const emberGeo = new THREE.BufferGeometry();
+  emberGeo.setAttribute("position", new THREE.BufferAttribute(emberPos, 3));
+  const emberPoints = new THREE.Points(
+    emberGeo,
+    new THREE.PointsMaterial({
+      color: 0xffbb55,
+      size: 0.11,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  scene.add(emberPoints);
+
+  // Atmospheric dust particles (reduced to 160 for fast vertex processing)
+  const particleCount = 160;
   const positions = new Float32Array(particleCount * 3);
   for (let i = 0; i < particleCount; i++) {
     positions[i * 3] = (Math.random() - 0.5) * ARENA_HALF * 1.9;
-    positions[i * 3 + 1] = 0.4 + Math.random() * 8.5;
+    positions[i * 3 + 1] = 0.4 + Math.random() * 8.0;
     positions[i * 3 + 2] = (Math.random() - 0.5) * ARENA_HALF * 1.9;
   }
   const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const pMat = new THREE.PointsMaterial({
-    color: 0x9aaec7,
-    size: 0.08,
-    transparent: true,
-    opacity: 0.42,
-    depthWrite: false,
-  });
-  const dustParticles = new THREE.Points(pGeo, pMat);
+  const dustParticles = new THREE.Points(
+    pGeo,
+    new THREE.PointsMaterial({
+      color: 0x9aaec7,
+      size: 0.08,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    })
+  );
   scene.add(dustParticles);
 
-  // Spawn points around the outer perimeter (away from player spawn)
   const spawnPoints = [
-    new THREE.Vector3(-28, 0, -28),
-    new THREE.Vector3(28, 0, -28),
-    new THREE.Vector3(-28, 0, 28),
-    new THREE.Vector3(28, 0, 28),
-    new THREE.Vector3(0, 0, -29),
-    new THREE.Vector3(0, 0, 29),
-    new THREE.Vector3(-29, 0, 0),
-    new THREE.Vector3(29, 0, 0),
-    new THREE.Vector3(-28, 0, -14),
-    new THREE.Vector3(28, 0, 14),
-    new THREE.Vector3(-14, 0, 28),
-    new THREE.Vector3(14, 0, -28),
+    new THREE.Vector3(-28, 0, -28), new THREE.Vector3(28, 0, -28),
+    new THREE.Vector3(-28, 0, 28), new THREE.Vector3(28, 0, 28),
+    new THREE.Vector3(0, 0, -29), new THREE.Vector3(0, 0, 29),
+    new THREE.Vector3(-29, 0, 0), new THREE.Vector3(29, 0, 0),
+    new THREE.Vector3(-28, 0, -14), new THREE.Vector3(28, 0, 14),
+    new THREE.Vector3(-14, 0, 28), new THREE.Vector3(14, 0, -28),
   ];
 
   function update(dt, elapsed) {
-    // Flicker lamps & rotate/pulse beacons
+    // Animate beacons
     for (const item of flickeringLights) {
       if (item.beacon) {
         const pulse = 0.45 + 0.55 * Math.sin(elapsed * 3.4 + item.phase);
-        item.light.intensity = item.baseIntensity * pulse;
         item.bulb.scale.setScalar(0.85 + 0.25 * pulse);
-      } else {
-        const noise =
-          Math.sin(elapsed * 19 + item.phase) *
-          Math.sin(elapsed * 7.3 + item.phase * 1.7);
-        const drop = noise > 0.78 ? 0.18 : 1.0;
-        item.light.intensity = item.baseIntensity * drop * (0.92 + 0.08 * Math.sin(elapsed * 4 + item.phase));
+        item.pool.material.opacity = 0.4 + 0.55 * pulse;
       }
     }
 
-    // Drift dust particles gently
+    // Flicker the 5 strategic warm lights
+    for (const sl of strategicLights) {
+      const f = 0.9 + 0.07 * Math.sin(elapsed * 11 + sl.phase) + 0.03 * Math.sin(elapsed * 19 + sl.phase);
+      sl.light.intensity = sl.baseIntensity * f;
+    }
+
+    // Animate 3D torch flames
+    for (const t of torches) {
+      const w1 = Math.sin(elapsed * 11.5 + t.phase);
+      const w2 = Math.sin(elapsed * 18.7 + t.phase * 2.1);
+      t.flameGroup.scale.set(
+        t.baseScale * (0.93 + 0.08 * w2),
+        t.baseScale * (0.92 + 0.16 * (0.5 + 0.5 * w1)),
+        t.baseScale * (0.93 - 0.08 * w1)
+      );
+      t.flameGroup.rotation.y = elapsed * 2.2 + t.phase;
+      t.outer.rotation.z = w1 * 0.11;
+      t.mid.rotation.x = w2 * 0.09;
+    }
+
+    // Update batched ember Points
+    const eAttr = emberPoints.geometry.attributes.position;
+    for (let i = 0; i < totalEmbers; i++) {
+      const m = emberMeta[i];
+      let y = eAttr.getY(i) + m.speed * dt;
+      let h = y - m.oy;
+      if (h > m.maxH) {
+        y = m.oy;
+        h = 0;
+      }
+      eAttr.setXYZ(
+        i,
+        m.ox + Math.sin(elapsed * 3.2 + m.phase + h) * 0.26,
+        y,
+        m.oz + Math.cos(elapsed * 2.7 + m.phase + h) * 0.26
+      );
+    }
+    eAttr.needsUpdate = true;
+
+    // Gentle dust drift
     const posAttr = dustParticles.geometry.attributes.position;
     for (let i = 0; i < particleCount; i++) {
       let y = posAttr.getY(i) + dt * 0.14;
-      let x = posAttr.getX(i) + Math.sin(elapsed * 0.4 + i) * dt * 0.08;
-      if (y > 9) y = 0.4;
-      posAttr.setXY(i, x, y);
+      if (y > 8.5) y = 0.4;
+      posAttr.setY(i, y);
     }
     posAttr.needsUpdate = true;
   }
@@ -436,9 +615,6 @@ export function buildWorld(scene) {
   };
 }
 
-/**
- * Push a circle (x, z, radius) out of all AABB obstacles and keep it inside the arena.
- */
 export function resolveCircleObstacles(pos, radius, obstacles) {
   const limit = ARENA_HALF - 1.1 - radius;
   if (pos.x < -limit) pos.x = -limit;
@@ -461,7 +637,6 @@ export function resolveCircleObstacles(pos, radius, obstacles) {
         pos.x += (dx / dist) * push;
         pos.z += (dz / dist) * push;
       } else {
-        // Inside box center fallback: push out along nearest edge
         const left = Math.abs(pos.x - b.minX);
         const right = Math.abs(b.maxX - pos.x);
         const top = Math.abs(pos.z - b.minZ);
