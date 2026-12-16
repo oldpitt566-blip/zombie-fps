@@ -70,6 +70,14 @@
       <div id="extraction-hud" class="event-pill extract hidden">
         <span id="extraction-obj-text">⚡ 啟動場地發電機 (0 / 3)</span>
       </div>
+      <div id="girl-hp-wrap" class="girl-hp-card hidden">
+        <div class="girl-hp-head">
+          <span>👧 紅衣小女孩</span>
+          <span id="girl-dist-tag" class="girl-dist">跟隨中</span>
+          <span id="girl-hp-num">120 / 120</span>
+        </div>
+        <div class="girl-hp-track"><div id="girl-hp-fill"></div></div>
+      </div>
       <div id="active-perks-bar"></div>
     </div>
 
@@ -192,7 +200,8 @@
         <span class="quality-label">遊戲模式選擇：</span>
         <div class="quality-btns" id="mode-btns">
           <button type="button" class="m-btn active" data-mode="survival">🔥 無限生存（每 3 波 Boss）</button>
-          <button type="button" class="m-btn" data-mode="extraction">🚁 撤離通關（3 發電機 → 60s 撤離）</button>
+          <button type="button" class="m-btn" data-mode="extraction">🚁 撤離通關（3 發電機）</button>
+          <button type="button" class="m-btn" data-mode="rescue">👧 救援模式（紅衣小女孩）</button>
         </div>
       </div>
 
@@ -251,6 +260,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=7"></script>
+  <script type="module" src="./js/main.js?v=8"></script>
 </body>
 </html>

@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { buildWorld } from "./world.js?v=7";
-import { SoundEngine } from "./audio.js?v=7";
-import { PlayerController } from "./player.js?v=7";
-import { WeaponSystem } from "./weapon.js?v=7";
-import { ZombieManager } from "./zombies.js?v=7";
-import { HudController } from "./hud.js?v=7";
-import { NetworkManager, sanitizeRoomCode } from "./net.js?v=7";
-import { RemotePlayerManager } from "./peers.js?v=7";
+import { buildWorld } from "./world.js?v=8";
+import { SoundEngine } from "./audio.js?v=8";
+import { PlayerController } from "./player.js?v=8";
+import { WeaponSystem } from "./weapon.js?v=8";
+import { ZombieManager } from "./zombies.js?v=8";
+import { HudController } from "./hud.js?v=8";
+import { NetworkManager, sanitizeRoomCode } from "./net.js?v=8";
+import { RemotePlayerManager } from "./peers.js?v=8";
 
 const canvas = document.getElementById("game-canvas");
 const renderer = new THREE.WebGLRenderer({
@@ -31,12 +31,13 @@ const zombies = new ZombieManager(scene, world, audio);
 const hud = new HudController();
 const remotePlayers = new RemotePlayerManager(scene, audio);
 
-// Mode selector (Survival vs Extraction)
+// Mode selector (Survival vs Extraction vs Rescue)
 let gameMode = "survival";
 const modeButtons = document.querySelectorAll(".m-btn");
 modeButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
-    gameMode = btn.dataset.mode === "extraction" ? "extraction" : "survival";
+    const m = btn.dataset.mode;
+    gameMode = m === "extraction" ? "extraction" : m === "rescue" ? "rescue" : "survival";
     modeButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === gameMode));
   });
 });
@@ -99,11 +100,13 @@ let onPerkDraftComplete = null;
 let airdropTimer = 26;
 let isBloodMoonActive = false;
 
-// Extraction Mode runtime state
+// Extraction & Rescue Mode runtime state
 let extractionPhase = "none"; // "none" | "generators" | "holdout" | "extract"
 let extractionTimer = 60;
 let extractionSpawnTick = 0;
 let extractionBossSpawned = false;
+let rescueSpawnTick = 0;
+let girlHurtFeedCooldown = 0;
 
 function refreshPerkChips() {
   const chips = [];
@@ -183,13 +186,17 @@ function resetRunEventsAndMode() {
   extractionTimer = 60;
   extractionSpawnTick = 0;
   extractionBossSpawned = false;
+  rescueSpawnTick = 0;
+  girlHurtFeedCooldown = 0;
   setBloodMoonState(false);
   world.clearAirdrops();
   world.clearExtraction();
+  world.clearRescueMission();
   hud.hidePerkDraft();
   hud.updateBossBar(null);
   hud.updateSuperBuff(null);
   hud.setExtractionObjective(null);
+  hud.updateRescueGirlBar(null);
   refreshPerkChips();
 
   if (gameMode === "extraction") {
@@ -197,6 +204,10 @@ function resetRunEventsAndMode() {
     world.setupExtraction();
     zombies.pauseWaveAdvance = true;
     hud.setExtractionObjective("⚡ 前往 3 個角落長按 [E] 啟動發電機 (0 / 3)");
+  } else if (gameMode === "rescue") {
+    world.setupRescueMission();
+    zombies.pauseWaveAdvance = true;
+    hud.setExtractionObjective("👧 在封鎖區中尋找「紅衣小女孩」並護送她到四周的逃離之門！");
   }
 }
 
@@ -897,6 +908,12 @@ function startHostCoopMatch() {
     zombies.spawnTimer = 1.0;
     hud.showBanner("🚁 撤離行動開始", 2.8);
     hud.pushFeed("撤離模式：前往 3 個角落長按 [E] 啟動發電機！", "pickup");
+  } else if (gameMode === "rescue") {
+    zombies.wave = 1;
+    zombies.toSpawn = 9;
+    zombies.spawnTimer = 0.9;
+    hud.showBanner("👧 救援任務：尋找紅衣小女孩", 3.0);
+    hud.pushFeed("救援模式：找到紅衣小女孩並護送她前往四周的【逃離之門】！", "pickup");
   } else {
     zombies.startWave(
       1,
@@ -956,6 +973,12 @@ function startSoloMatch() {
     zombies.spawnTimer = 1.0;
     hud.showBanner("🚁 撤離行動開始", 2.8);
     hud.pushFeed("撤離模式：前往場地 3 個角落長按 [E] 啟動發電機！", "pickup");
+  } else if (gameMode === "rescue") {
+    zombies.wave = 1;
+    zombies.toSpawn = 9;
+    zombies.spawnTimer = 0.9;
+    hud.showBanner("👧 救援任務：尋找紅衣小女孩", 3.0);
+    hud.pushFeed("救援模式：找到場地中的紅衣小女孩，帶她前往四周的【逃離之門】！", "pickup");
   } else {
     zombies.startWave(1, (w) => {
       hud.showBanner(`WAVE ${w}`);
@@ -1243,7 +1266,7 @@ function handleShotHit({
   }
 }
 
-function triggerGameOver(scoreboard = null, isVictory = false) {
+function triggerGameOver(scoreboard = null, isVictory = false, customTitle = null) {
   state = "gameover";
   weapon.isTriggerHeld = false;
   weapon.isAiming = false;
@@ -1264,7 +1287,8 @@ function triggerGameOver(scoreboard = null, isVictory = false) {
     },
     scoreboard,
     net.isClient,
-    isVictory
+    isVictory,
+    customTitle
   );
 }
 
@@ -1416,6 +1440,66 @@ function animate() {
       }
     }
 
+    // Rescue Mode: Find Red-Dress Little Girl -> 1.5x Zombie Surge -> Escort Slowly to Random Perimeter Escape Door!
+    if (gameMode === "rescue" && isPlaying && !net.isClient) {
+      world.updateRescue(dt, elapsed, player.position);
+      const { girl, escapeDoor } = world.getRescueState();
+      if (girlHurtFeedCooldown > 0) girlHurtFeedCooldown = Math.max(0, girlHurtFeedCooldown - dt);
+
+      if (girl && girl.alive) {
+        const dPlayerGirl = Math.hypot(player.position.x - girl.position.x, player.position.z - girl.position.z);
+
+        if (!girl.found) {
+          // Search phase: steady moderate horde
+          rescueSpawnTick -= dt;
+          if (rescueSpawnTick <= 0) {
+            rescueSpawnTick = 3.6;
+            if (zombies.getAliveCount() < 10) zombies.toSpawn += 2;
+          }
+          if (dPlayerGirl < 2.65 || (dPlayerGirl < 3.8 && holdingReviveKey)) {
+            world.setRescueGirlFound();
+            // Multiply zombies by 1.5x immediately upon rescuing the girl!
+            zombies.boostHordeMultiplier(1.5);
+            audio.playWaveHorn();
+            score += 500;
+            hud.flashPickup();
+            hud.showBanner("👧 找到紅衣小女孩！喪屍暴增 1.5 倍！", 3.4);
+            hud.pushFeed("🚨 接到紅衣小女孩！喪屍數量暴增 1.5 倍！請放慢腳步保護她前往綠色【逃離之門】！", "headshot");
+            hud.setExtractionObjective("🚪 放慢腳步護送紅衣小女孩前往四周的綠色【逃離之門】！（喪屍 x1.5）");
+          } else if (!promptShown && dPlayerGirl < 5.0) {
+            promptShown = true;
+            hud.updateActionPrompt("靠近或按 [E] 接走紅衣小女孩", 0);
+          }
+        } else {
+          // Escort phase: 1.5x zombie count (cap 15 instead of 10, faster spawn rate!)
+          rescueSpawnTick -= dt;
+          if (rescueSpawnTick <= 0) {
+            rescueSpawnTick = 2.4;
+            if (zombies.getAliveCount() < 15) zombies.toSpawn += 3;
+          }
+          // Check if the Red-Dress Little Girl reached the Escape Door!
+          if (escapeDoor && escapeDoor.unlocked) {
+            const dGirlDoor = Math.hypot(
+              girl.position.x - escapeDoor.position.x,
+              girl.position.z - escapeDoor.position.z
+            );
+            if (dGirlDoor < escapeDoor.radius) {
+              score += 2500;
+              audio.playWaveHorn();
+              triggerGameOver(
+                net.isHost ? buildHostPlayersPayload() : null,
+                true,
+                "👧 救援成功！安全護送紅衣小女孩逃離！"
+              );
+            }
+          }
+        }
+        hud.updateRescueGirlBar(girl, player.position);
+      } else {
+        hud.updateRescueGirlBar(null);
+      }
+    }
+
     // Extraction Mode continuous trickle, 60s Final Holdout countdown, and Helipad Victory check!
     if (gameMode === "extraction" && isPlaying && !net.isClient) {
       if (extractionPhase === "generators") {
@@ -1494,6 +1578,19 @@ function animate() {
           });
         }
       }
+      // In Rescue Mode after finding the Red-Dress Little Girl, zombies actively hunt & attack her!
+      if (gameMode === "rescue") {
+        const rs = world.getRescueState();
+        if (rs && rs.girl && rs.girl.alive && rs.girl.found) {
+          extraTargets.push({
+            id: "rescue_girl",
+            x: rs.girl.position.x,
+            z: rs.girl.position.z,
+            downed: false,
+            isGirl: true,
+          });
+        }
+      }
       const squadCount = net.isHost ? 1 + net.clients.size : 1;
 
       zombies.update(
@@ -1545,6 +1642,22 @@ function animate() {
             if (kind === "donut") hud.pushFeed("🍩 BOSS 投擲巨型粉紅甜甜圈！小心閃避！", "headshot");
             else if (kind === "slam") hud.pushFeed("💥 BOSS 震地衝擊波！快按 [Space] 跳躍躲避！", "blast");
             else if (kind === "charge") hud.pushFeed("⚡ BOSS 暴走衝鋒來襲！", "headshot");
+          },
+          onGirlHit: (dmg, z) => {
+            const res = world.damageRescueGirl(dmg);
+            audio.playPlayerHurt();
+            if (girlHurtFeedCooldown <= 0) {
+              girlHurtFeedCooldown = 1.2;
+              hud.pushFeed(`⚠️ 紅衣小女孩被 ${z.label} 攻擊！剩餘 ${Math.round(res.hp)} HP！`, "headshot");
+            }
+            if (res.dead) {
+              hud.showBanner("💀 紅衣小女孩遇害！任務失敗！", 3.0);
+              triggerGameOver(
+                net.isHost ? buildHostPlayersPayload() : null,
+                false,
+                "👧 紅衣小女孩遇害！救援任務失敗"
+              );
+            }
           },
           onRemotePlayerHit: (targetId, dmg) => {
             if (net.isHost) {

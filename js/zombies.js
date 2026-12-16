@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { resolveCircleObstacles } from "./world.js?v=7";
+import { resolveCircleObstacles } from "./world.js?v=8";
 
 // Preload the 5 custom procedural GLB zombie models + Donut Boss GLB (shared geometry & PBR textures for 60 FPS!)
 const CUSTOM_ZOMBIE_GLBS = {
@@ -2319,6 +2319,7 @@ export class ZombieManager {
     this.blackoutMode = false;
     this.pauseWaveAdvance = false;
     this.pendingBossSpawn = false;
+    this.hordeScale = 1.0;
     this.bossProjectiles = [];
     this.bossShockwaves = [];
     this.kickShockwaves = [];
@@ -2398,6 +2399,7 @@ export class ZombieManager {
     this.blackoutMode = false;
     this.pauseWaveAdvance = false;
     this.pendingBossSpawn = false;
+    this.hordeScale = 1.0;
 
     // Populate the yard with 14 harmless scurrying street rats!
     for (let i = 0; i < 14; i++) {
@@ -2449,10 +2451,20 @@ export class ZombieManager {
     return this._createZombieEntity("boss", id, base.x, base.z, bossHp, bossHp, 0);
   }
 
+  boostHordeMultiplier(mult = 1.5) {
+    const prev = this.hordeScale || 1.0;
+    this.hordeScale = Math.max(prev, mult);
+    let aliveNow = 0;
+    for (let i = 0; i < this.zombies.length; i++) if (this.zombies[i].alive) aliveNow++;
+    const extraBurst = Math.max(6, Math.round((aliveNow + this.toSpawn) * (this.hordeScale - 1)));
+    this.toSpawn = Math.round(this.toSpawn * this.hordeScale) + extraBurst;
+    this.spawnTimer = Math.min(this.spawnTimer, 0.25);
+  }
+
   startWave(waveNum, onWaveBanner, playerCount = 1, customCount = null) {
     this.wave = waveNum;
     const baseCount = customCount != null ? customCount : 6 + waveNum * 4;
-    this.toSpawn = Math.round(baseCount * (1 + Math.max(0, playerCount - 1) * 0.45));
+    this.toSpawn = Math.round(baseCount * (1 + Math.max(0, playerCount - 1) * 0.45) * (this.hordeScale || 1.0));
     this.spawnTimer = 0.6;
     this.waveCooldown = 0;
     this.pendingBossSpawn = waveNum % 3 === 0;
@@ -4548,40 +4560,6 @@ export class ZombieManager {
 
       const dist = Math.hypot(px - z.position.x, pz - z.position.z);
       this._animateZombieLimbs(z, dt, elapsed, dist);
-
-      // Donut Boss special abilities: Giant Spinning Donut Throw + Ground-Slam Shockwave + Feral Charge!
-      if (z.isBoss) {
-        if (z.bossAura) {
-          const ap = 1.25 + Math.sin(elapsed * 4.5) * 0.15;
-          z.bossAura.scale.setScalar(ap);
-        }
-        if (z.chargeTimer > 0) z.chargeTimer = Math.max(0, z.chargeTimer - dt);
-        z.donutCooldown -= dt;
-        z.slamCooldown -= dt;
-        z.chargeCooldown -= dt;
-
-        // 1) Throw Giant Pink-Frosted Donut at player (mid-long range)
-        if (z.donutCooldown <= 0 && dist > 3.6 && dist < 26) {
-          z.donutCooldown = 3.2 + Math.random() * 1.4;
-          z.donutThrowAnim = 1.0;
-          this._spawnDonutProjectile(z, nearest);
-          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("donut", z);
-        }
-        // 2) Ground-Slam Shockwave (close-mid range — jump to dodge!)
-        else if (z.slamCooldown <= 0 && dist < 8.8) {
-          z.slamCooldown = 6.8 + Math.random() * 2.2;
-          z.slamAnim = 1.0;
-          this._spawnBossShockwave(z.position);
-          if (this.audio.playExplosion) this.audio.playExplosion();
-          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("slam", z);
-        }
-        // 3) Feral Rush Charge!
-        else if (z.chargeCooldown <= 0 && dist > 6.5 && dist < 22) {
-          z.chargeCooldown = 9.5 + Math.random() * 3.0;
-          z.chargeTimer = 2.2;
-          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("charge", z);
-        }
-      }
     }
 
     this._updateSharedVfx(dt);
@@ -4780,16 +4758,17 @@ export class ZombieManager {
       if (callbacks && callbacks.onBossSpawn) callbacks.onBossSpawn(boss);
     }
 
-    // Spawn cadence (capped cleanly for smooth FPS)
+    // Spawn cadence (scaled cleanly by hordeScale, e.g. 1.5x during Rescue Mode!)
     if (this.toSpawn > 0) {
-      const maxConcurrent = Math.min(22, 9 + this.wave * 2 + (playerCount - 1) * 2);
+      const hs = this.hordeScale || 1.0;
+      const maxConcurrent = Math.min(34, Math.round((9 + this.wave * 2 + (playerCount - 1) * 2) * hs));
       let currentAlive = 0;
       for (let i = 0; i < this.zombies.length; i++) if (this.zombies[i].alive) currentAlive++;
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && currentAlive < maxConcurrent) {
         this._spawnOne(player.position);
         this.toSpawn -= 1;
-        this.spawnTimer = Math.max(0.32, 1.2 - this.wave * 0.08);
+        this.spawnTimer = Math.max(0.22, (1.2 - this.wave * 0.08) / hs);
       }
     } else if (!this.pauseWaveAdvance) {
       const anyAlive = this.zombies.some((z) => z.alive);
@@ -4831,7 +4810,7 @@ export class ZombieManager {
     }
     for (let t = 0; t < extraTargets.length; t++) {
       const et = extraTargets[t];
-      if (!et.downed) targets.push({ id: et.id, x: et.x, z: et.z, isLocal: false });
+      if (!et.downed) targets.push({ id: et.id, x: et.x, z: et.z, isLocal: false, isGirl: !!et.isGirl });
     }
     if (targets.length === 0) {
       targets.push({ id: "local", x: player.position.x, z: player.position.z, isLocal: true });
@@ -5146,6 +5125,8 @@ export class ZombieManager {
         }
         if (nearest.isLocal) {
           if (!player.downed && callbacks.onPlayerHit) callbacks.onPlayerHit(z.damage);
+        } else if (nearest.isGirl) {
+          if (callbacks.onGirlHit) callbacks.onGirlHit(z.damage, z);
         } else if (callbacks.onRemotePlayerHit) {
           callbacks.onRemotePlayerHit(nearest.id, z.damage);
         }

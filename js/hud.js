@@ -34,6 +34,10 @@ export class HudController {
     this.superBuffBar = document.getElementById("super-buff-bar");
     this.extractionHud = document.getElementById("extraction-hud");
     this.extractionObjText = document.getElementById("extraction-obj-text");
+    this.girlHpWrap = document.getElementById("girl-hp-wrap");
+    this.girlDistTag = document.getElementById("girl-dist-tag");
+    this.girlHpNum = document.getElementById("girl-hp-num");
+    this.girlHpFill = document.getElementById("girl-hp-fill");
     this.activePerksBar = document.getElementById("active-perks-bar");
 
     this.perkOverlay = document.getElementById("perk-overlay");
@@ -147,6 +151,28 @@ export class HudController {
     this.extractionObjText.textContent = text;
   }
 
+  updateRescueGirlBar(girl, playerPos = null) {
+    if (!this.girlHpWrap) return;
+    if (!girl || !girl.found) {
+      this.girlHpWrap.classList.add("hidden");
+      return;
+    }
+    this.girlHpWrap.classList.remove("hidden");
+    const hp = Math.max(0, Math.round(girl.hp));
+    const maxHp = Math.max(1, Math.round(girl.maxHp));
+    this.girlHpNum.textContent = `${hp} / ${maxHp}`;
+    this.girlHpFill.style.width = `${Math.max(0, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
+
+    if (playerPos && this.girlDistTag) {
+      const dist = Math.hypot(playerPos.x - girl.position.x, playerPos.z - girl.position.z);
+      const tooFar = dist > 8.5;
+      this.girlDistTag.classList.toggle("warn", tooFar);
+      this.girlDistTag.textContent = tooFar
+        ? `⚠️ 走太快了！落後 ${dist.toFixed(1)}m`
+        : `跟隨中 · ${dist.toFixed(1)}m`;
+    }
+  }
+
   updateActivePerks(perkChips) {
     if (!this.activePerksBar) return;
     if (!perkChips || perkChips.length === 0) {
@@ -179,7 +205,7 @@ export class HudController {
       : "支援單人與 2～4 人 P2P 合作生存。與隊友並肩守住火把防線，斷肢、爆頭、飛踢擊退喪屍潮！";
   }
 
-  showGameOver(stats, scoreboard = null, isClient = false, isVictory = false) {
+  showGameOver(stats, scoreboard = null, isClient = false, isVictory = false, customTitle = null) {
     this.hudEl.classList.add("hidden");
     this.menuOverlay.classList.add("hidden");
     if (this.perkOverlay) this.perkOverlay.classList.add("hidden");
@@ -190,12 +216,12 @@ export class HudController {
     this.finalScore.textContent = String(stats.score);
 
     if (this.gameoverEyebrow) {
-      this.gameoverEyebrow.textContent = isVictory ? "EXTRACTION COMPLETE" : "SIGNAL LOST";
+      this.gameoverEyebrow.textContent = isVictory ? "MISSION COMPLETE" : "SIGNAL LOST";
       this.gameoverEyebrow.className = isVictory ? "eyebrow victory" : "eyebrow danger";
     }
 
     if (scoreboard && scoreboard.length > 1) {
-      this.gameoverTitle.textContent = isVictory ? "🚁 全隊成功撤離！" : "全隊陣亡";
+      this.gameoverTitle.textContent = customTitle || (isVictory ? "🚁 全隊成功撤離！" : "全隊陣亡");
       this.squadScoreboard.classList.remove("hidden");
       const sorted = [...scoreboard].sort((a, b) => (b.score || 0) - (a.score || 0));
       this.squadScoreboard.innerHTML = sorted
@@ -213,7 +239,7 @@ export class HudController {
         this.restartBtn.disabled = false;
       }
     } else {
-      this.gameoverTitle.textContent = isVictory ? "🚁 成功撤離封鎖區！" : "你陣亡了";
+      this.gameoverTitle.textContent = customTitle || (isVictory ? "🚁 成功撤離封鎖區！" : "你陣亡了");
       this.squadScoreboard.classList.add("hidden");
       this.returnMenuBtn.classList.remove("hidden");
       this.restartBtn.textContent = isVictory ? "再來一局" : "重新部署";
@@ -516,6 +542,49 @@ export class HudController {
       ctx.beginPath();
       ctx.arc(px, py, 7 + Math.sin(elapsed * 6) * 1.5, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // Draw Rescue Mode: Red-Dress Little Girl & Random Perimeter Escape Door!
+    const rescueState = world && world.getRescueState ? world.getRescueState() : null;
+    if (rescueState) {
+      const { girl, escapeDoor } = rescueState;
+      if (girl && girl.alive) {
+        const dx = girl.position.x - player.position.x;
+        const dz = girl.position.z - player.position.z;
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        const dist = Math.hypot(rx, rz);
+        // Before found: show subtle pink signal within 22m; Once found: always clamp on radar!
+        if (girl.found || dist <= 22) {
+          const clamped = Math.min(dist, range - 1.3);
+          const sc = dist > 0.001 ? clamped / dist : 1;
+          const px = cx + ((rx * sc) / range) * maxR;
+          const py = cy + ((rz * sc) / range) * maxR;
+          ctx.fillStyle = girl.found ? "#ff5c8a" : Math.sin(elapsed * 6) > 0 ? "#ff5c8a" : "#ffffff";
+          ctx.beginPath();
+          ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+      if (escapeDoor && escapeDoor.unlocked) {
+        const dx = escapeDoor.position.x - player.position.x;
+        const dz = escapeDoor.position.z - player.position.z;
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        const dist = Math.hypot(rx, rz);
+        const clamped = Math.min(dist, range - 1.5);
+        const sc = dist > 0.001 ? clamped / dist : 1;
+        const px = cx + ((rx * sc) / range) * maxR;
+        const py = cy + ((rz * sc) / range) * maxR;
+        ctx.fillStyle = "#3ddc84";
+        ctx.fillRect(px - 5, py - 5, 10, 10);
+        ctx.strokeStyle = "#eafff3";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(px - 5, py - 5, 10, 10);
+      }
     }
 
     // Draw zombies (Boss = large hot-pink pulsing marker!)

@@ -1267,3 +1267,54 @@ kbd {
 .eyebrow.victory {
   color: #3ddc84;
 }
+
+/* Rescue Mode Little Girl HP & Distance Card */
+.girl-hp-card {
+  width: min(390px, 82vw);
+  background: rgba(24, 8, 14, 0.88);
+  border: 1px solid rgba(255, 72, 108, 0.68);
+  border-radius: 10px;
+  padding: 7px 13px 9px;
+  box-shadow: 0 0 20px rgba(255, 40, 82, 0.32);
+  backdrop-filter: blur(5px);
+}
+
+.girl-hp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffd4de;
+  margin-bottom: 5px;
+}
+
+.girl-dist {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(69, 243, 255, 0.18);
+  border: 1px solid rgba(69, 243, 255, 0.55);
+  color: #a8f8ff;
+}
+
+.girl-dist.warn {
+  background: rgba(255, 175, 45, 0.25);
+  border-color: rgba(255, 175, 45, 0.8);
+  color: #ffe399;
+}
+
+.girl-hp-track {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+#girl-hp-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #ff2e55, #ff7096);
+  transition: width 0.1s linear;
+}

@@ -2120,6 +2120,524 @@ export function buildWorld(scene) {
     extractionZone.group.visible = !!active;
   }
 
+  // ============================================================================
+  // G) RESCUE MODE: RED-DRESS LITTLE GIRL (girl.glb) + RANDOM PERIMETER EXIT DOOR
+  // ============================================================================
+  let girlGlbProto = null;
+  let girlRawHeight = 1.37;
+  let girlYOffset = 0;
+  const girlLoadListeners = [];
+
+  propLoader.load(
+    "./glb/girl.glb?v=8",
+    (gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      girlGlbProto = gltf.scene;
+      girlRawHeight = Math.max(0.1, size.y);
+      girlYOffset = -box.min.y;
+      console.log("[DEAD SECTOR] Loaded girl.glb (Red-Dress Little Girl)");
+      for (const fn of girlLoadListeners) fn();
+      girlLoadListeners.length = 0;
+    },
+    undefined,
+    (err) => console.warn("[DEAD SECTOR] Failed to load girl.glb:", err)
+  );
+
+  function createExitSignTexture() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#081c12";
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = "#3ddc84";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 496, 112);
+    ctx.fillStyle = "#5cffaa";
+    ctx.font = "900 54px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("EXIT · 逃離之門", 256, 66);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  const exitSignTex = createExitSignTexture();
+  let rescueGirl = null;
+  let escapeDoor = null;
+
+  function pickGirlSpawnSpot() {
+    for (let attempt = 0; attempt < 45; attempt++) {
+      const x = (Math.random() - 0.5) * 52;
+      const z = (Math.random() - 0.5) * 52;
+      const centerDist = Math.hypot(x, z);
+      if (centerDist < 14.5 || centerDist > 29.5) continue;
+      const p = new THREE.Vector3(x, 0, z);
+      const ox = p.x;
+      const oz = p.z;
+      resolveCircleObstacles(p, 1.35, obstacles);
+      if (Math.hypot(p.x - ox, p.z - oz) < 0.08) return p;
+    }
+    return new THREE.Vector3(18, 0, -18);
+  }
+
+  function pickPerimeterDoorSpot(girlPos) {
+    // 4 perimeter walls: 0=North(-Z), 1=South(+Z), 2=West(-X), 3=East(+X)
+    const wallOffset = ARENA_HALF - 1.15;
+    let best = null;
+    let bestDist = -1;
+    for (let attempt = 0; attempt < 28; attempt++) {
+      const side = Math.floor(Math.random() * 4);
+      const along = (Math.random() - 0.5) * 44;
+      let x = 0;
+      let z = 0;
+      let rotY = 0;
+      let inX = 0;
+      let inZ = 0;
+      if (side === 0) {
+        x = along; z = -wallOffset; rotY = 0; inZ = 2.1;
+      } else if (side === 1) {
+        x = along; z = wallOffset; rotY = Math.PI; inZ = -2.1;
+      } else if (side === 2) {
+        x = -wallOffset; z = along; rotY = Math.PI / 2; inX = 2.1;
+      } else {
+        x = wallOffset; z = along; rotY = -Math.PI / 2; inX = -2.1;
+      }
+      // Make sure the standing pad right in front of the door is obstacle-free!
+      const pad = new THREE.Vector3(x + inX, 0, z + inZ);
+      const ox = pad.x;
+      const oz = pad.z;
+      resolveCircleObstacles(pad, 1.5, obstacles);
+      if (Math.hypot(pad.x - ox, pad.z - oz) > 0.25) continue;
+      const dGirl = girlPos ? Math.hypot(x - girlPos.x, z - girlPos.z) : 30;
+      if (dGirl > bestDist) {
+        bestDist = dGirl;
+        best = { x, z, rotY, triggerPos: new THREE.Vector3(x + inX * 0.75, 0, z + inZ * 0.75) };
+        if (dGirl >= 28) break;
+      }
+    }
+    return best || { x: 0, z: -wallOffset, rotY: 0, triggerPos: new THREE.Vector3(0, 0, -wallOffset + 1.6) };
+  }
+
+  function clearRescueMission() {
+    if (rescueGirl) {
+      scene.remove(rescueGirl.group);
+      if (rescueGirl.ring) rescueGirl.ring.material.dispose();
+      if (rescueGirl.beam) rescueGirl.beam.material.dispose();
+      rescueGirl = null;
+    }
+    if (escapeDoor) {
+      scene.remove(escapeDoor.group);
+      if (escapeDoor.portalMat) escapeDoor.portalMat.dispose();
+      if (escapeDoor.beamMat) escapeDoor.beamMat.dispose();
+      if (escapeDoor.ringMat) escapeDoor.ringMat.dispose();
+      escapeDoor = null;
+    }
+  }
+
+  function _mountGirlGlb(girlObj) {
+    if (!girlGlbProto || !girlObj) return;
+    if (girlObj.placeholder) {
+      girlObj.modelSlot.remove(girlObj.placeholder);
+      girlObj.placeholder = null;
+    }
+    const clone = girlGlbProto.clone(true);
+    const targetH = 1.34;
+    const sc = targetH / Math.max(0.1, girlRawHeight);
+    clone.scale.setScalar(sc);
+    clone.position.y = girlYOffset * sc;
+    girlObj.modelSlot.add(clone);
+
+    const bones = {
+      pelvis: null, torso: null, neck: null, head: null,
+      leftArm: null, leftForearm: null, rightArm: null, rightForearm: null,
+      leftLeg: null, leftShin: null, rightLeg: null, rightShin: null,
+    };
+    const origMats = [];
+    clone.traverse((obj) => {
+      const n = (obj.name || "").toLowerCase();
+      if (!bones.pelvis && n === "pelvis") bones.pelvis = obj;
+      else if (!bones.torso && n === "torso") bones.torso = obj;
+      else if (!bones.neck && n === "neck") bones.neck = obj;
+      else if (!bones.head && n === "head") bones.head = obj;
+      else if (!bones.leftArm && n === "leftupperarm") bones.leftArm = obj;
+      else if (!bones.leftForearm && n === "leftforearm") bones.leftForearm = obj;
+      else if (!bones.rightArm && n === "rightupperarm") bones.rightArm = obj;
+      else if (!bones.rightForearm && n === "rightforearm") bones.rightForearm = obj;
+      else if (!bones.leftLeg && n === "leftthigh") bones.leftLeg = obj;
+      else if (!bones.leftShin && n === "leftshin") bones.leftShin = obj;
+      else if (!bones.rightLeg && n === "rightthigh") bones.rightLeg = obj;
+      else if (!bones.rightShin && n === "rightshin") bones.rightShin = obj;
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        origMats.push({ mesh: obj, mat: obj.material });
+      }
+    });
+    // Immediate natural standing pose (break A-pose on frame 0!)
+    if (bones.leftArm) bones.leftArm.rotation.set(-0.08, 0, -0.45);
+    if (bones.rightArm) bones.rightArm.rotation.set(-0.08, 0, 0.45);
+    if (bones.leftForearm) bones.leftForearm.rotation.set(-0.18, 0, 0);
+    if (bones.rightForearm) bones.rightForearm.rotation.set(-0.18, 0, 0);
+
+    girlObj.bones = bones;
+    girlObj.pelvisRestY = bones.pelvis ? bones.pelvis.position.y : 0.68;
+    girlObj.origMats = origMats;
+  }
+
+  function setupRescueMission() {
+    clearRescueMission();
+    const girlSpot = pickGirlSpawnSpot();
+    const doorCfg = pickPerimeterDoorSpot(girlSpot);
+
+    // 1) Build Red-Dress Little Girl entity
+    const gGroup = new THREE.Group();
+    gGroup.position.copy(girlSpot);
+
+    const bodyPivot = new THREE.Group();
+    gGroup.add(bodyPivot);
+
+    const modelSlot = new THREE.Group();
+    bodyPivot.add(modelSlot);
+
+    // Simple fallback silhouette until girl.glb mounts (1 frame)
+    const ph = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 1.15, 8),
+      new THREE.MeshStandardMaterial({ color: 0xcc1828, roughness: 0.7 })
+    );
+    ph.position.y = 0.58;
+    modelSlot.add(ph);
+
+    const gRingMat = new THREE.MeshBasicMaterial({
+      color: 0xff385c,
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const gRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.72, 20), gRingMat);
+    gRing.rotation.x = -Math.PI / 2;
+    gRing.position.y = 0.04;
+    gGroup.add(gRing);
+
+    const gBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xff4268,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const gBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.28, 12, 8, 1, true), gBeamMat);
+    gBeam.position.y = 6.0;
+    gGroup.add(gBeam);
+
+    scene.add(gGroup);
+
+    rescueGirl = {
+      group: gGroup,
+      bodyPivot,
+      modelSlot,
+      placeholder: ph,
+      ring: gRing,
+      beam: gBeam,
+      position: girlSpot.clone(),
+      radius: 0.36,
+      speed: 2.38, // Deliberately slower than player so player must slow down & protect her!
+      hp: 120,
+      maxHp: 120,
+      alive: true,
+      found: false,
+      hurtFlash: 0,
+      hurtMat: new THREE.MeshBasicMaterial({ color: 0xff2233 }),
+      flashing: false,
+      walkPhase: 0,
+      moveBlend: 0,
+      stuckTimer: 0,
+      steerSign: 1,
+      bones: null,
+      pelvisRestY: 0.68,
+      origMats: [],
+    };
+
+    if (girlGlbProto) {
+      _mountGirlGlb(rescueGirl);
+    } else {
+      const targetRef = rescueGirl;
+      girlLoadListeners.push(() => {
+        if (rescueGirl === targetRef) _mountGirlGlb(targetRef);
+      });
+    }
+
+    // 2) Build Random Perimeter Escape Door (glowing steel exit gate on perimeter wall!)
+    const dGroup = new THREE.Group();
+    dGroup.position.set(doorCfg.x, 0, doorCfg.z);
+    dGroup.rotation.y = doorCfg.rotY;
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x262c35, roughness: 0.55, metalness: 0.72 });
+    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.45, 0.45), frameMat);
+    leftPost.position.set(-1.55, 1.72, 0);
+    const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.45, 0.45), frameMat);
+    rightPost.position.set(1.55, 1.72, 0);
+    const topLintel = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.42, 0.52), frameMat);
+    topLintel.position.set(0, 3.48, 0);
+    dGroup.add(leftPost, rightPost, topLintel);
+
+    // Illuminated EXIT sign above the door
+    const signMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.7, 0.68),
+      new THREE.MeshBasicMaterial({ map: exitSignTex, fog: false })
+    );
+    signMesh.position.set(0, 3.92, 0.28);
+    dGroup.add(signMesh);
+
+    // Door portal surface (amber locked before girl is found -> glowing emerald open after!)
+    const portalMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa2b,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const portal = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.25), portalMat);
+    portal.position.set(0, 1.65, 0.08);
+    dGroup.add(portal);
+
+    // Vertical beacon column & ground pad
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa2b,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const dBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.25, 22, 12, 1, true), beamMat);
+    dBeam.position.set(0, 11, 1.2);
+    dGroup.add(dBeam);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa2b,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const dRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.2, 24), ringMat);
+    dRing.rotation.x = -Math.PI / 2;
+    dRing.position.set(0, 0.06, 1.5);
+    dGroup.add(dRing);
+
+    scene.add(dGroup);
+
+    escapeDoor = {
+      group: dGroup,
+      position: doorCfg.triggerPos.clone(),
+      wallPos: new THREE.Vector3(doorCfg.x, 0, doorCfg.z),
+      portalMat,
+      beamMat,
+      ringMat,
+      ring: dRing,
+      unlocked: false,
+      radius: 3.1,
+    };
+
+    return { girl: rescueGirl, escapeDoor };
+  }
+
+  function setRescueGirlFound() {
+    if (!rescueGirl || rescueGirl.found) return;
+    rescueGirl.found = true;
+    // Switch girl's beacon off (keep small soft cyan-white ring so player can easily track her!)
+    rescueGirl.beam.visible = false;
+    rescueGirl.ring.material.color.setHex(0x45f3ff);
+    rescueGirl.ring.material.opacity = 0.55;
+    if (escapeDoor) {
+      escapeDoor.unlocked = true;
+      escapeDoor.portalMat.color.setHex(0x3ddc84);
+      escapeDoor.portalMat.opacity = 0.78;
+      escapeDoor.beamMat.color.setHex(0x3ddc84);
+      escapeDoor.beamMat.opacity = 0.32;
+      escapeDoor.ringMat.color.setHex(0x3ddc84);
+      escapeDoor.ringMat.opacity = 0.82;
+    }
+  }
+
+  function _setGirlFlash(active) {
+    if (!rescueGirl || rescueGirl.flashing === active) return;
+    rescueGirl.flashing = active;
+    for (let i = 0; i < rescueGirl.origMats.length; i++) {
+      const entry = rescueGirl.origMats[i];
+      entry.mesh.material = active ? rescueGirl.hurtMat : entry.mat;
+    }
+  }
+
+  function damageRescueGirl(amount) {
+    if (!rescueGirl || !rescueGirl.alive) return { dead: false, hp: 0, maxHp: 120 };
+    rescueGirl.hp = Math.max(0, rescueGirl.hp - amount);
+    rescueGirl.hurtFlash = 0.22;
+    _setGirlFlash(true);
+    if (rescueGirl.hp <= 0) {
+      rescueGirl.alive = false;
+      _setGirlFlash(false);
+      return { dead: true, hp: 0, maxHp: rescueGirl.maxHp };
+    }
+    return { dead: false, hp: rescueGirl.hp, maxHp: rescueGirl.maxHp };
+  }
+
+  function updateRescue(dt, elapsed, playerPos) {
+    if (escapeDoor) {
+      escapeDoor.ring.rotation.z += dt * (escapeDoor.unlocked ? 1.8 : 0.6);
+      if (escapeDoor.unlocked) {
+        escapeDoor.beamMat.opacity = 0.22 + 0.14 * Math.sin(elapsed * 4.5);
+        escapeDoor.portalMat.opacity = 0.62 + 0.18 * Math.sin(elapsed * 6.0);
+      }
+    }
+
+    if (!rescueGirl) return;
+    const g = rescueGirl;
+
+    if (g.hurtFlash > 0) {
+      g.hurtFlash -= dt;
+      if (g.hurtFlash <= 0) _setGirlFlash(false);
+    }
+
+    if (!g.alive) {
+      g.bodyPivot.rotation.x = THREE.MathUtils.lerp(g.bodyPivot.rotation.x, -Math.PI / 2, Math.min(1, 8 * dt));
+      g.bodyPivot.position.y = THREE.MathUtils.lerp(g.bodyPivot.position.y, 0.14, Math.min(1, 8 * dt));
+      return;
+    }
+
+    let moving = false;
+    if (g.found && playerPos) {
+      // Follow player (or steer straight into Escape Door once close to it!)
+      let targetX = playerPos.x;
+      let targetZ = playerPos.z;
+      let stopDist = 2.05;
+      if (escapeDoor && escapeDoor.unlocked) {
+        const dDoor = Math.hypot(escapeDoor.position.x - g.position.x, escapeDoor.position.z - g.position.z);
+        if (dDoor < 7.5) {
+          targetX = escapeDoor.position.x;
+          targetZ = escapeDoor.position.z;
+          stopDist = 0.5;
+        }
+      }
+
+      const dx = targetX - g.position.x;
+      const dz = targetZ - g.position.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist > stopDist) {
+        moving = true;
+        let dirX = dx / dist;
+        let dirZ = dz / dist;
+
+        // Gentle side-steer if blocked by a crate or obstacle
+        if (g.stuckTimer > 0.22) {
+          const sx = -dirZ * g.steerSign;
+          const sz = dirX * g.steerSign;
+          dirX = dirX * 0.45 + sx * 0.88;
+          dirZ = dirZ * 0.45 + sz * 0.88;
+          const len = Math.hypot(dirX, dirZ) || 1;
+          dirX /= len;
+          dirZ /= len;
+        }
+
+        const prevX = g.position.x;
+        const prevZ = g.position.z;
+        g.position.x += dirX * g.speed * dt;
+        g.position.z += dirZ * g.speed * dt;
+        resolveCircleObstacles(g.position, g.radius, obstacles);
+
+        const moved = Math.hypot(g.position.x - prevX, g.position.z - prevZ);
+        if (moved < g.speed * dt * 0.35) {
+          g.stuckTimer += dt;
+          if (g.stuckTimer > 1.2) {
+            g.steerSign *= -1;
+            g.stuckTimer = 0.25;
+          }
+        } else {
+          g.stuckTimer = Math.max(0, g.stuckTimer - dt * 2);
+        }
+
+        const targetYaw = Math.atan2(dx, dz);
+        let diff = ((targetYaw - g.group.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        g.group.rotation.y += diff * Math.min(1, 8 * dt);
+      } else {
+        // Face player attentively while waiting
+        const targetYaw = Math.atan2(dx, dz);
+        let diff = ((targetYaw - g.group.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        g.group.rotation.y += diff * Math.min(1, 5 * dt);
+      }
+      g.group.position.set(g.position.x, 0, g.position.z);
+    } else if (playerPos) {
+      // Waiting to be found: turn slowly toward player when nearby & pulse red locator beam
+      g.beam.material.opacity = 0.14 + 0.14 * Math.sin(elapsed * 3.5);
+      const dx = playerPos.x - g.position.x;
+      const dz = playerPos.z - g.position.z;
+      if (dx * dx + dz * dz < 18 * 18) {
+        const targetYaw = Math.atan2(dx, dz);
+        let diff = ((targetYaw - g.group.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        g.group.rotation.y += diff * Math.min(1, 3.5 * dt);
+      }
+    }
+
+    // Procedural animation on the 13-node girl.glb skeleton!
+    g.moveBlend = THREE.MathUtils.lerp(g.moveBlend, moving ? 1 : 0, Math.min(1, 9 * dt));
+    if (moving) g.walkPhase += dt * 7.8;
+
+    const b = g.bones;
+    if (b && b.pelvis) {
+      const m = g.moveBlend;
+      const s = Math.sin(g.walkPhase);
+      const c = Math.cos(g.walkPhase);
+      const tremble = Math.sin(elapsed * 14) * 0.015 * (1 - m * 0.5);
+
+      b.pelvis.position.set(
+        s * 0.018 * m,
+        g.pelvisRestY + Math.abs(c) * 0.025 * m,
+        0
+      );
+      b.pelvis.rotation.set(0, c * 0.12 * m, s * 0.05 * m);
+
+      if (b.torso) {
+        b.torso.rotation.set(0.08 * m + Math.sin(elapsed * 3.2) * 0.03, -c * 0.14 * m, tremble);
+      }
+      if (b.head) {
+        // Nervous looking around when scared/waiting, steady ahead when following
+        const lookYaw = (1 - m) * Math.sin(elapsed * 1.9) * 0.35;
+        b.head.rotation.set(-0.04 + Math.sin(elapsed * 2.6) * 0.04, lookYaw, tremble * 1.4);
+      }
+      if (b.leftLeg) b.leftLeg.rotation.set(-s * 0.52 * m, 0, 0);
+      if (b.leftShin) b.leftShin.rotation.set(Math.max(0, c) * 0.62 * m + 0.06, 0, 0);
+      if (b.rightLeg) b.rightLeg.rotation.set(s * 0.52 * m, 0, 0);
+      if (b.rightShin) b.rightShin.rotation.set(Math.max(0, -c) * 0.62 * m + 0.06, 0, 0);
+
+      // Waiting: periodically raise right hand waving for help; Walking: gentle child arm swing!
+      const waveHelp = !g.found ? Math.max(0, Math.sin(elapsed * 2.2)) : 0;
+      if (b.leftArm) b.leftArm.rotation.set(-0.06 + s * 0.38 * m, 0, -0.46);
+      if (b.leftForearm) b.leftForearm.rotation.set(-0.22 - Math.max(0, s) * 0.2 * m, 0, 0);
+      if (b.rightArm) {
+        const rPitch = waveHelp > 0.2 ? THREE.MathUtils.lerp(-0.06, -2.35, waveHelp) : -0.06 - s * 0.38 * m;
+        const rRoll = waveHelp > 0.2 ? 0.32 + Math.sin(elapsed * 11) * 0.22 * waveHelp : 0.46;
+        b.rightArm.rotation.set(rPitch, 0, rRoll);
+      }
+      if (b.rightForearm) {
+        b.rightForearm.rotation.set(waveHelp > 0.2 ? -0.35 : -0.22 - Math.max(0, -s) * 0.2 * m, 0, 0);
+      }
+    }
+  }
+
   function update(dt, elapsed) {
     // Animate beacons
     for (const item of flickeringLights) {
@@ -2358,6 +2876,12 @@ export function buildWorld(scene) {
     airdrops,
     generators,
     getExtractionZone: () => extractionZone,
+    getRescueState: () => ({ girl: rescueGirl, escapeDoor }),
+    setupRescueMission,
+    clearRescueMission,
+    setRescueGirlFound,
+    damageRescueGirl,
+    updateRescue,
     damageBarrel,
     detonateBarrel,
     detonateBarrelById,

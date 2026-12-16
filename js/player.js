@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircleObstacles, getSupportFloorY } from "./world.js?v=7";
+import { resolveCircleObstacles, getSupportFloorY } from "./world.js?v=8";
 
 export class PlayerController {
   constructor(camera, scene) {
