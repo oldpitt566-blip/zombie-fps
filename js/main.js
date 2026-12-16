@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { buildWorld } from "./world.js";
+import { buildWorld } from "./world.js?v=5";
 import { SoundEngine } from "./audio.js";
-import { PlayerController } from "./player.js";
+import { PlayerController } from "./player.js?v=5";
 import { WeaponSystem } from "./weapon.js";
-import { ZombieManager } from "./zombies.js";
+import { ZombieManager } from "./zombies.js?v=6";
 import { HudController } from "./hud.js";
 import { NetworkManager, sanitizeRoomCode } from "./net.js";
 import { RemotePlayerManager } from "./peers.js";

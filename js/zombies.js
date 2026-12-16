@@ -4,17 +4,33 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { resolveCircleObstacles } from "./world.js";
 
-// Preload animated Kenney GLB zombie characters (with real skeletal animations!)
-const KENNEY_ASSETS = {
-  walker: { path: "./glb/mini-characters-zombie-kenney.glb", height: 1.88, moveClip: "walk", scene: null, clips: null, scale: 1, yOffset: 0 },
-  runner: { path: "./glb/platformer-kit-oobi-kenney.glb", height: 1.76, moveClip: "sprint", scene: null, clips: null, scale: 1, yOffset: 0 },
+// Preload the 5 custom procedural GLB zombie models (shared geometry & PBR textures for 60 FPS!)
+const CUSTOM_ZOMBIE_GLBS = {
+  z01: { path: "./glb/zombie_01.glb?v=4", scene: null, clips: [], rawHeight: 1.82, yOffset: 0, listeners: [] },
+  z02: { path: "./glb/zombie_02.glb?v=4", scene: null, clips: [], rawHeight: 1.67, yOffset: 0, listeners: [] },
+  z03: { path: "./glb/zombie_03.glb?v=4", scene: null, clips: [], rawHeight: 1.67, yOffset: 0, listeners: [] },
+  z04: { path: "./glb/zombie_04.glb?v=4", scene: null, clips: [], rawHeight: 1.77, yOffset: 0, listeners: [] },
+  z05: { path: "./glb/zombie_05.glb?v=4", scene: null, clips: [], rawHeight: 1.69, yOffset: 0, listeners: [] },
 };
 
-function preloadKenneyCharacters() {
+// Map every wave monster type in the game to one of the 5 custom GLB zombies
+const TYPE_TO_CUSTOM_GLB = {
+  walker:  { assetKey: "z04", height: 1.88, animSpeed: 1.05 }, // 西裝公事包上班族喪屍
+  camo:    { assetKey: "z01", height: 1.92, animSpeed: 1.12 }, // 迷彩軍人喪屍
+  hazmat:  { assetKey: "z01", height: 1.98, animSpeed: 1.00 }, // 戰術軍官喪屍
+  brute:   { assetKey: "z01", height: 2.38, animSpeed: 0.85 }, // 巨型重裝軍屍
+  runner:  { assetKey: "z02", height: 1.76, animSpeed: 1.55 }, // 泳裝高速女喪屍
+  crawler: { assetKey: "z02", height: 1.74, animSpeed: 1.35 }, // 泳裝爬行女喪屍
+  dropper: { assetKey: "z03", height: 1.76, animSpeed: 1.30 }, // 水手服空降女喪屍
+  spiker:  { assetKey: "z03", height: 1.82, animSpeed: 1.38 }, // 水手服尖嘯女喪屍
+  bloater: { assetKey: "z05", height: 2.02, animSpeed: 0.88 }, // 大肚腸道酒鬼爆裂屍
+};
+
+function preloadCustomZombieGlbs() {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
 
-  for (const [key, cfg] of Object.entries(KENNEY_ASSETS)) {
+  for (const [key, cfg] of Object.entries(CUSTOM_ZOMBIE_GLBS)) {
     loader.load(
       cfg.path,
       (gltf) => {
@@ -22,13 +38,15 @@ function preloadKenneyCharacters() {
         const box = new THREE.Box3().setFromObject(gltf.scene);
         const size = new THREE.Vector3();
         box.getSize(size);
-        const scale = cfg.height / Math.max(0.001, size.y);
 
         cfg.scene = gltf.scene;
         cfg.clips = gltf.animations || [];
-        cfg.scale = scale;
-        cfg.yOffset = -box.min.y * scale;
-        console.log(`[DEAD SECTOR] Loaded Kenney animated GLB (${key}):`, cfg.clips.length, "clips");
+        cfg.rawHeight = Math.max(0.1, size.y);
+        cfg.yOffset = -box.min.y;
+        console.log(`[DEAD SECTOR] Loaded custom GLB (${key}): ${cfg.path}, clips=${cfg.clips.length}`);
+
+        for (const fn of cfg.listeners) fn(cfg);
+        cfg.listeners.length = 0;
       },
       undefined,
       (err) => console.warn(`[DEAD SECTOR] Failed to load ${cfg.path}:`, err)
@@ -36,7 +54,7 @@ function preloadKenneyCharacters() {
   }
 }
 
-preloadKenneyCharacters();
+preloadCustomZombieGlbs();
 
 // Preload realistic PolyHaven GLB rat model (shared geometry/textures for 60 FPS!)
 let ratModelPrototype = null;
@@ -126,7 +144,7 @@ preloadRatModel();
 
 const ZOMBIE_TYPES = {
   walker: {
-    label: "行屍",
+    label: "西裝上班族屍",
     hp: 100,
     limbHp: 28,
     speed: 2.55,
@@ -141,7 +159,7 @@ const ZOMBIE_TYPES = {
     legMatKey: "walkerPants",
   },
   runner: {
-    label: "瘦長獵手",
+    label: "泳裝獵手女屍",
     hp: 75,
     limbHp: 24,
     speed: 4.65,
@@ -150,13 +168,13 @@ const ZOMBIE_TYPES = {
     attackCooldown: 0.76,
     score: 145,
     radius: 0.38,
-    hpBarY: 1.98,
+    hpBarY: 2.08,
     bloodColor: 0xb00f1c,
     limbMatKey: "runnerSkin",
     legMatKey: "runnerSkin",
   },
   bloater: {
-    label: "膨脹毒囊屍",
+    label: "大肚酒鬼爆裂屍",
     hp: 125,
     limbHp: 38,
     speed: 1.95,
@@ -172,7 +190,7 @@ const ZOMBIE_TYPES = {
     explosive: true,
   },
   brute: {
-    label: "重甲巨屍",
+    label: "巨型重裝軍屍",
     hp: 280,
     limbHp: 68,
     speed: 1.88,
@@ -181,13 +199,13 @@ const ZOMBIE_TYPES = {
     attackCooldown: 1.35,
     score: 270,
     radius: 0.68,
-    hpBarY: 2.85,
+    hpBarY: 2.75,
     bloodColor: 0x7c0810,
     limbMatKey: "bruteArmor",
     legMatKey: "brutePants",
   },
   crawler: {
-    label: "爬行屍",
+    label: "爬行女屍",
     hp: 72,
     limbHp: 22,
     speed: 2.95,
@@ -196,14 +214,14 @@ const ZOMBIE_TYPES = {
     attackCooldown: 0.9,
     score: 125,
     radius: 0.42,
-    hpBarY: 1.15,
+    hpBarY: 1.25,
     bloodColor: 0x990b15,
     limbMatKey: "crawlerSkin",
     legMatKey: "crawlerSkin",
     inherentCrawler: true,
   },
   camo: {
-    label: "擬態水泥屍",
+    label: "迷彩軍人屍",
     hp: 95,
     limbHp: 26,
     speed: 3.05,
@@ -212,13 +230,13 @@ const ZOMBIE_TYPES = {
     attackCooldown: 0.95,
     score: 165,
     radius: 0.44,
-    hpBarY: 2.2,
+    hpBarY: 2.25,
     bloodColor: 0x5c0c12,
     limbMatKey: "camoConcrete",
     legMatKey: "camoAsphalt",
   },
   dropper: {
-    label: "空降伏擊屍",
+    label: "水手服空降屍",
     hp: 88,
     limbHp: 24,
     speed: 3.75,
@@ -227,14 +245,14 @@ const ZOMBIE_TYPES = {
     attackCooldown: 0.86,
     score: 185,
     radius: 0.43,
-    hpBarY: 2.22,
+    hpBarY: 2.12,
     bloodColor: 0x8f0d1c,
     limbMatKey: "dropperCoat",
     legMatKey: "dropperPants",
     skyDrop: true,
   },
   spiker: {
-    label: "骨刺尖嘯屍",
+    label: "水手服尖嘯屍",
     hp: 110,
     limbHp: 30,
     speed: 3.4,
@@ -243,14 +261,14 @@ const ZOMBIE_TYPES = {
     attackCooldown: 0.92,
     score: 205,
     radius: 0.42,
-    hpBarY: 2.6,
+    hpBarY: 2.18,
     bloodColor: 0x7d1022,
     limbMatKey: "spikerSkin",
     legMatKey: "spikerSkin",
     zigzag: true,
   },
   hazmat: {
-    label: "生化防護屍",
+    label: "戰術軍官屍",
     hp: 160,
     limbHp: 42,
     speed: 2.25,
@@ -1901,186 +1919,244 @@ function buildRatModel(zombieRef) {
 }
 
 /**
- * Build an animated SkinnedMesh zombie from Kenney GLB (mini-characters-zombie / platformer-kit-oobi)
- * Supports real AnimationMixer (walk/sprint/attack/fall/die), bone-based headshot & limb dismemberment, and bone-attached wounds!
+ * Build an animated custom 3D zombie from our 5 procedural GLB assets (zombie_01..zombie_05.glb).
+ * Supports real AnimationMixer (walk / attack / idle), anatomical limb raycasting,
+ * real headshots, limb dismemberment with bloody stumps, and async hot-swap if spawned on frame 1!
  */
-function buildKenneyGlbZombieModel(typeKey, zombieRef) {
-  const cfg = KENNEY_ASSETS[typeKey];
-  if (!cfg || !cfg.scene) return null;
+function buildCustomGlbZombieModel(typeKey, zombieRef) {
+  const mapCfg = TYPE_TO_CUSTOM_GLB[typeKey] || TYPE_TO_CUSTOM_GLB.walker;
+  const asset = CUSTOM_ZOMBIE_GLBS[mapCfg.assetKey] || CUSTOM_ZOMBIE_GLBS.z01;
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  const clone = SkeletonUtils.clone(cfg.scene);
-  clone.scale.setScalar(cfg.scale);
-  clone.position.y = cfg.yOffset;
-  bodyPivot.add(clone);
+  const modelSlot = new THREE.Group();
+  bodyPivot.add(modelSlot);
 
   const hitMeshes = [];
   const byPart = { head: [], body: [], leftArm: [], rightArm: [], leftLeg: [], rightLeg: [] };
   const flashTargets = [];
-
-  // Find real skeleton bones by name
-  const bones = {
-    torso: null,
-    head: null,
-    leftArm: null,
-    rightArm: null,
-    leftLeg: null,
-    rightLeg: null,
-  };
-
-  clone.traverse((obj) => {
-    const n = (obj.name || "").toLowerCase();
-    if (n === "torso") bones.torso = obj;
-    else if (n === "head") bones.head = obj;
-    else if (n === "arm-left") bones.leftArm = obj;
-    else if (n === "arm-right") bones.rightArm = obj;
-    else if (n === "leg-left") bones.leftLeg = obj;
-    else if (n === "leg-right") bones.rightLeg = obj;
-  });
-
-  // Register visible SkinnedMeshes (head-mesh -> head, body-mesh -> body)
-  clone.traverse((obj) => {
-    if (obj.isMesh) {
-      obj.frustumCulled = false;
-      const n = (obj.name || "").toLowerCase();
-      const part = n.includes("head") ? "head" : "body";
-      const woundParent = part === "head" ? bones.head || bones.torso || bodyPivot : bones.torso || bodyPivot;
-      obj.userData = { zombie: zombieRef, part, origMat: obj.material, woundParent };
-      hitMeshes.push(obj);
-      flashTargets.push(obj);
-      byPart[part].push(obj);
-    }
-  });
-
-  // Attach shared invisible bone-following anatomical hitboxes for crisp headshots & arm/leg dismemberment!
-  const invScale = 1 / Math.max(0.001, cfg.scale);
-
-  function addBoneHitbox(parentObj, part, radius, offsetY = 0) {
-    if (!parentObj) return null;
-    const hb = new THREE.Mesh(SHARED_GEOS.stumpSphere, SHARED_MATS.invisibleHitbox);
-    hb.scale.setScalar(radius * invScale);
-    hb.position.set(0, offsetY * invScale, 0);
-    hb.userData = { zombie: zombieRef, part, origMat: SHARED_MATS.invisibleHitbox, woundParent: parentObj };
-    parentObj.add(hb);
-    hitMeshes.push(hb);
-    byPart[part].push(hb);
-    return hb;
-  }
-
-  // Head hitbox (especially helpful for Oobi which has a single body-mesh without separate head-mesh!)
-  if (bones.head) {
-    addBoneHitbox(bones.head, "head", 0.28, 0.16);
-  } else if (bones.torso) {
-    addBoneHitbox(bones.torso, "head", 0.36, 0.48);
-  }
-  addBoneHitbox(bones.leftArm, "leftArm", 0.18, -0.18);
-  addBoneHitbox(bones.rightArm, "rightArm", 0.18, -0.18);
-  addBoneHitbox(bones.leftLeg, "leftLeg", 0.2, -0.24);
-  addBoneHitbox(bones.rightLeg, "rightLeg", 0.2, -0.24);
-
-  // Attach bloody stumps directly at each real bone's anatomical joint origin (hidden until severed!)
-  function attachJointStump(bone, fallbackParent, radius, fallbackOffsetY = 0) {
-    const st = createBloodyStump(radius * invScale, false);
-    if (bone && bone.parent) {
-      st.position.copy(bone.position);
-      bone.parent.add(st);
-      return st;
-    }
-    if (fallbackParent) {
-      st.position.set(0, fallbackOffsetY * invScale, 0);
-      fallbackParent.add(st);
-      return st;
-    }
-    return null;
-  }
-
-  const stumps = {
-    head: attachJointStump(bones.head, bones.torso || bodyPivot, 0.12, 0.42),
-    leftArm: attachJointStump(bones.leftArm, bones.torso || bodyPivot, 0.085, 0.24),
-    rightArm: attachJointStump(bones.rightArm, bones.torso || bodyPivot, 0.085, 0.24),
-    leftLeg: attachJointStump(bones.leftLeg, bones.torso || bodyPivot, 0.1, -0.05),
-    rightLeg: attachJointStump(bones.rightLeg, bones.torso || bodyPivot, 0.1, -0.05),
-  };
-
-  // Setup AnimationMixer & clips
-  const mixer = new THREE.AnimationMixer(clone);
-  const clipByName = (name) => cfg.clips.find((c) => c.name === name) || null;
-  const moveClip = clipByName(cfg.moveClip) || clipByName("walk") || cfg.clips[0];
-  const atkClip = clipByName("attack-melee-right") || clipByName("attack-melee-left");
-  const fallClip = clipByName("fall");
-  const dieClip = clipByName("die");
-
-  const actions = {};
-  if (moveClip) {
-    actions.move = mixer.clipAction(moveClip);
-    actions.move.timeScale = typeKey === "runner" ? 1.35 : 1.05;
-    actions.move.play();
-  }
-  if (atkClip) {
-    actions.attack = mixer.clipAction(atkClip);
-    actions.attack.setLoop(THREE.LoopOnce, 1);
-    actions.attack.clampWhenFinished = false;
-  }
-  if (fallClip) {
-    actions.fall = mixer.clipAction(fallClip);
-  }
-  if (dieClip) {
-    actions.die = mixer.clipAction(dieClip);
-    actions.die.setLoop(THREE.LoopOnce, 1);
-    actions.die.clampWhenFinished = true;
-  }
-
-  // Null-safe pivots mapped to real bones (for _spawnSeveredLimb & _explodeHead world positions)
   const dummy = () => new THREE.Group();
-  return {
+
+  const result = {
     root,
     bodyPivot,
     hitMeshes,
     byPart,
     flashTargets,
-    stumps,
-    mixer,
-    actions,
-    bones,
+    stumps: { head: null, leftArm: null, rightArm: null, leftLeg: null, rightLeg: null },
+    mixer: null,
+    actions: {},
+    bones: { torso: null, head: null, leftArm: null, rightArm: null, leftLeg: null, rightLeg: null },
     isSkinnedGlb: true,
     parts: {
+      torsoPivot: dummy(),
+      headGroup: dummy(),
+      leftArmPivot: dummy(),
+      rightArmPivot: dummy(),
+      leftLegPivot: dummy(),
+      rightLegPivot: dummy(),
+    },
+  };
+
+  // Temporary invisible proxy hitbox only if GLB is still downloading on frame 1
+  const tempProxy = new THREE.Mesh(SHARED_GEOS.stumpSphere, SHARED_MATS.invisibleHitbox);
+  tempProxy.position.set(0, mapCfg.height * 0.55, 0);
+  tempProxy.scale.set(0.35, mapCfg.height * 0.45, 0.35);
+  tempProxy.userData = { zombie: zombieRef, part: "body", origMat: SHARED_MATS.invisibleHitbox, woundParent: bodyPivot };
+  modelSlot.add(tempProxy);
+  hitMeshes.push(tempProxy);
+  byPart.body.push(tempProxy);
+
+  function mountAsset(loadedCfg) {
+    if (!loadedCfg || !loadedCfg.scene) return;
+    // Clear temporary proxy
+    modelSlot.remove(tempProxy);
+    hitMeshes.length = 0;
+    flashTargets.length = 0;
+    for (const k of Object.keys(byPart)) byPart[k].length = 0;
+
+    const scale = mapCfg.height / Math.max(0.1, loadedCfg.rawHeight);
+    const clone = loadedCfg.scene.clone(true);
+    clone.scale.setScalar(scale);
+    clone.position.y = loadedCfg.yOffset * scale;
+    modelSlot.add(clone);
+
+    const bones = {
+      pelvis: null,
+      torso: null,
+      neck: null,
+      head: null,
+      leftArm: null,
+      leftForearm: null,
+      rightArm: null,
+      rightForearm: null,
+      leftLeg: null,
+      leftShin: null,
+      rightLeg: null,
+      rightShin: null,
+    };
+    clone.traverse((obj) => {
+      const n = (obj.name || "").toLowerCase();
+      if (!bones.pelvis && (n === "pelvis" || n === "pelvismesh")) bones.pelvis = obj;
+      else if (!bones.torso && (n === "torso" || n === "torsomesh")) bones.torso = obj;
+      else if (!bones.neck && (n === "neck" || n === "neckmesh")) bones.neck = obj;
+      else if (!bones.head && (n === "head" || n === "headmesh" || n === "headhelmetmesh")) bones.head = obj;
+      else if (!bones.leftArm && (n === "leftupperarm" || n === "leftupperarmmesh")) bones.leftArm = obj;
+      else if (!bones.leftForearm && (n === "leftforearm" || n === "leftforearmmesh")) bones.leftForearm = obj;
+      else if (!bones.rightArm && (n === "rightupperarm" || n === "rightupperarmmesh")) bones.rightArm = obj;
+      else if (!bones.rightForearm && (n === "rightforearm" || n === "rightforearmmesh")) bones.rightForearm = obj;
+      else if (!bones.leftLeg && (n === "leftthigh" || n === "leftthighmesh")) bones.leftLeg = obj;
+      else if (!bones.leftShin && (n === "leftshin" || n === "leftshinmesh")) bones.leftShin = obj;
+      else if (!bones.rightLeg && (n === "rightthigh" || n === "rightthighmesh")) bones.rightLeg = obj;
+      else if (!bones.rightShin && (n === "rightshin" || n === "rightshinmesh")) bones.rightShin = obj;
+    });
+
+    // Immediately break out of Bind Pose / A-Pose on frame 0 so the model NEVER renders in T-Pose!
+    if (bones.torso) bones.torso.rotation.set(0.22, 0, 0.05);
+    if (bones.head) bones.head.rotation.set(-0.12, 0, 0.11);
+    if (bones.leftArm) bones.leftArm.rotation.set(-0.26, 0.06, -0.42);
+    if (bones.rightArm) bones.rightArm.rotation.set(-0.26, -0.06, 0.42);
+    if (bones.leftForearm) bones.leftForearm.rotation.set(-0.28, 0, 0);
+    if (bones.rightForearm) bones.rightForearm.rotation.set(-0.28, 0, 0);
+    if (bones.leftShin) bones.leftShin.rotation.set(0.14, 0, 0);
+    if (bones.rightShin) bones.rightShin.rotation.set(0.14, 0, 0);
+
+    // Classify every mesh by walking up its anatomical joint hierarchy
+    const classifyPart = (mesh) => {
+      let cur = mesh;
+      while (cur && cur !== clone) {
+        if (cur === bones.head) return { part: "head", woundParent: bones.head };
+        if (cur === bones.leftArm) return { part: "leftArm", woundParent: bones.leftArm };
+        if (cur === bones.rightArm) return { part: "rightArm", woundParent: bones.rightArm };
+        if (cur === bones.leftLeg) return { part: "leftLeg", woundParent: bones.leftLeg };
+        if (cur === bones.rightLeg) return { part: "rightLeg", woundParent: bones.rightLeg };
+        cur = cur.parent;
+      }
+      return { part: "body", woundParent: bones.torso || bodyPivot };
+    };
+
+    clone.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.frustumCulled = false;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const { part, woundParent } = classifyPart(obj);
+        obj.userData = { zombie: zombieRef, part, origMat: obj.material, woundParent };
+        hitMeshes.push(obj);
+        flashTargets.push(obj);
+        byPart[part].push(obj);
+      }
+    });
+
+    // Generous invisible head hitbox sphere so fast FPS headshots feel ultra-crisp!
+    const invScale = 1 / Math.max(0.001, scale);
+    if (bones.head) {
+      const headHb = new THREE.Mesh(SHARED_GEOS.stumpSphere, SHARED_MATS.invisibleHitbox);
+      headHb.scale.setScalar(0.18 * invScale);
+      headHb.position.set(0, 0.14 * invScale, 0.01 * invScale);
+      headHb.userData = { zombie: zombieRef, part: "head", origMat: SHARED_MATS.invisibleHitbox, woundParent: bones.head };
+      bones.head.add(headHb);
+      hitMeshes.push(headHb);
+      byPart.head.push(headHb);
+    }
+
+    // Attach bloody stumps cleanly at each real anatomical joint origin (hidden until severed!)
+    const isAcid = !!zombieRef.explosive;
+    function attachJointStump(joint, fallbackParent, radius, fallbackY = 0) {
+      const st = createBloodyStump(radius * invScale, isAcid);
+      if (joint && joint.parent) {
+        st.position.copy(joint.position);
+        joint.parent.add(st);
+        return st;
+      }
+      if (fallbackParent) {
+        st.position.set(0, fallbackY * invScale, 0);
+        fallbackParent.add(st);
+        return st;
+      }
+      return null;
+    }
+
+    const stumps = {
+      head: attachJointStump(bones.head, bones.torso || bodyPivot, 0.095, 0.44),
+      leftArm: attachJointStump(bones.leftArm, bones.torso || bodyPivot, 0.078, 0.30),
+      rightArm: attachJointStump(bones.rightArm, bones.torso || bodyPivot, 0.078, 0.30),
+      leftLeg: attachJointStump(bones.leftLeg, bodyPivot, 0.095, 0.85),
+      rightLeg: attachJointStump(bones.rightLeg, bodyPivot, 0.095, 0.85),
+    };
+
+    // Store exact rest coordinates of Pelvis + per-zombie randomized arm reach personality!
+    const armRoll = Math.random();
+    let armStyle = "both";
+    if (mapCfg.assetKey === "z04") {
+      // Businessman with right briefcase: mostly left-arm reach, sometimes both or right briefcase swing
+      armStyle = armRoll < 0.55 ? "leftOnly" : armRoll < 0.80 ? "asymmetric" : "both";
+    } else if (mapCfg.assetKey === "z05") {
+      // Bloater with left beer bottle: mostly right-arm reach, sometimes both or asymmetric
+      armStyle = armRoll < 0.55 ? "rightOnly" : armRoll < 0.80 ? "asymmetric" : "both";
+    } else {
+      // Varied horde: single left arm (28%), single right arm (28%), both arms (28%), asymmetric (16%)
+      if (armRoll < 0.28) armStyle = "leftOnly";
+      else if (armRoll < 0.56) armStyle = "rightOnly";
+      else if (armRoll < 0.84) armStyle = "both";
+      else armStyle = "asymmetric";
+    }
+    const gaitMeta = {
+      assetKey: mapCfg.assetKey,
+      armStyle,
+      asymHighLeft: Math.random() < 0.5,
+      dragLeftLeg: Math.random() < 0.35, // Randomly drag either left or right leg while shambling!
+      pelvisRestX: bones.pelvis ? bones.pelvis.position.x : 0,
+      pelvisRestY: bones.pelvis ? bones.pelvis.position.y : 0.92,
+      pelvisRestZ: bones.pelvis ? bones.pelvis.position.z : 0,
+      headTiltBias: (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.10),
+    };
+
+    const parts = {
       torsoPivot: bones.torso || dummy(),
       headGroup: bones.head || bones.torso || dummy(),
       leftArmPivot: bones.leftArm || dummy(),
       rightArmPivot: bones.rightArm || dummy(),
       leftLegPivot: bones.leftLeg || dummy(),
       rightLegPivot: bones.rightLeg || dummy(),
-    },
-  };
+    };
+
+    // Apply onto both result (for sync init) and live zombieRef (if async hot-swapped)
+    result.bones = bones;
+    result.stumps = stumps;
+    result.mixer = null;
+    result.actions = {};
+    result.parts = parts;
+    result.gaitMeta = gaitMeta;
+    result.useProceduralGait = true;
+
+    if (zombieRef && zombieRef.mesh === root) {
+      zombieRef.bones = bones;
+      zombieRef.stumps = stumps;
+      zombieRef.mixer = null;
+      zombieRef.actions = {};
+      zombieRef.parts = parts;
+      zombieRef.gaitMeta = gaitMeta;
+      zombieRef.useProceduralGait = true;
+    }
+  }
+
+  if (asset.scene) {
+    mountAsset(asset);
+  } else {
+    asset.listeners.push(mountAsset);
+  }
+
+  return result;
 }
 
 function createZombieModel(typeKey, zombieRef) {
-  switch (typeKey) {
-    case "runner":
-      return buildKenneyGlbZombieModel("runner", zombieRef) || buildRunnerModel(zombieRef);
-    case "bloater":
-      return buildBloaterModel(zombieRef);
-    case "brute":
-      return buildBruteModel(zombieRef);
-    case "crawler":
-      return buildCrawlerModel(zombieRef);
-    case "camo":
-      return buildCamoModel(zombieRef);
-    case "dropper":
-      return buildDropperModel(zombieRef);
-    case "spiker":
-      return buildSpikerModel(zombieRef);
-    case "hazmat":
-      return buildHazmatModel(zombieRef);
-    case "rat":
-      return buildRatModel(zombieRef);
-    case "walker":
-    default:
-      return buildKenneyGlbZombieModel("walker", zombieRef) || buildWalkerModel(zombieRef);
+  if (typeKey === "rat") {
+    return buildRatModel(zombieRef);
   }
+  return buildCustomGlbZombieModel(typeKey, zombieRef);
 }
 
 function createPickupMesh(kind) {
@@ -2476,32 +2552,33 @@ export class ZombieManager {
   _pickTypeForWave() {
     const r = Math.random();
     if (this.wave === 1) {
-      if (r < 0.14) return "crawler";
-      if (r < 0.26) return "camo";
-      if (r < 0.36) return "dropper";
-      if (r < 0.48) return "runner";
-      if (r < 0.58) return "hazmat";
-      if (r < 0.66) return "bloater";
-      return "walker";
+      // Balanced Wave 1 showcase so all 5 custom GLB zombies appear right away!
+      if (r < 0.22) return "walker";   // zombie_04 (西裝上班族)
+      if (r < 0.42) return "camo";     // zombie_01 (迷彩軍人)
+      if (r < 0.54) return "runner";   // zombie_02 (泳裝女喪屍)
+      if (r < 0.62) return "crawler";  // zombie_02 (爬行女喪屍)
+      if (r < 0.72) return "dropper";  // zombie_03 (水手服空降女喪屍)
+      if (r < 0.82) return "spiker";   // zombie_03 (水手服尖嘯女喪屍)
+      return "bloater";                // zombie_05 (大肚酒鬼爆裂屍)
     }
     if (this.wave === 2) {
-      if (r < 0.13) return "crawler";
-      if (r < 0.25) return "camo";
-      if (r < 0.37) return "dropper";
-      if (r < 0.49) return "spiker";
-      if (r < 0.6) return "hazmat";
-      if (r < 0.72) return "bloater";
-      if (r < 0.86) return "runner";
-      return "walker";
+      if (r < 0.16) return "walker";
+      if (r < 0.30) return "camo";
+      if (r < 0.40) return "hazmat";
+      if (r < 0.54) return "runner";
+      if (r < 0.62) return "crawler";
+      if (r < 0.72) return "dropper";
+      if (r < 0.84) return "spiker";
+      return "bloater";
     }
     if (r < 0.11) return "brute";
-    if (r < 0.22) return "spiker";
+    if (r < 0.23) return "spiker";
     if (r < 0.34) return "dropper";
     if (r < 0.46) return "camo";
-    if (r < 0.58) return "crawler";
-    if (r < 0.69) return "hazmat";
+    if (r < 0.55) return "crawler";
+    if (r < 0.66) return "hazmat";
     if (r < 0.79) return "bloater";
-    if (r < 0.9) return "runner";
+    if (r < 0.90) return "runner";
     return "walker";
   }
 
@@ -2511,6 +2588,20 @@ export class ZombieManager {
     const speedScale = 1 + Math.min(0.35, (this.wave - 1) * 0.04);
     const baseLimbHp = Math.round(cfg.limbHp * (1 + (this.wave - 1) * 0.06));
     const maxHp = maxHpOverride || Math.round(cfg.hp * hpScale);
+
+    // Wide randomized per-zombie movement speed tier (slow shamblers ~0.55x up to fast rushers ~1.68x!)
+    const spdRoll = Math.random();
+    let speedVariance;
+    if (spdRoll < 0.26) {
+      speedVariance = 0.52 + Math.random() * 0.22;      // Slow heavy shambler
+    } else if (spdRoll < 0.64) {
+      speedVariance = 0.82 + Math.random() * 0.28;      // Medium pace walker
+    } else if (spdRoll < 0.87) {
+      speedVariance = 1.16 + Math.random() * 0.26;      // Brisk hunter
+    } else {
+      speedVariance = 1.44 + Math.random() * 0.26;      // Fast frantic rusher
+    }
+    const finalSpeed = Math.min(6.4, Math.max(1.05, cfg.speed * speedScale * speedVariance));
 
     const zombie = {
       id,
@@ -2526,8 +2617,8 @@ export class ZombieManager {
       highDropRate: !!cfg.highDropRate,
       hp: hpOverride != null ? hpOverride : maxHp,
       maxHp,
-      baseSpeed: cfg.speed * speedScale * (0.92 + Math.random() * 0.16),
-      speed: cfg.speed * speedScale * (0.92 + Math.random() * 0.16),
+      baseSpeed: finalSpeed,
+      speed: finalSpeed,
       baseDamage: cfg.damage,
       damage: cfg.damage,
       attackRange: cfg.attackRange,
@@ -2588,6 +2679,23 @@ export class ZombieManager {
     zombie.actions = built.actions || null;
     zombie.bones = built.bones || null;
     zombie.isSkinnedGlb = !!built.isSkinnedGlb;
+    zombie.useProceduralGait = !!built.useProceduralGait;
+    zombie.gaitMeta = built.gaitMeta || null;
+    zombie.stepPhase = Math.random() * Math.PI * 2;
+    zombie.moveBlend = 0.5;
+    zombie.stepDistFrame = 0;
+    zombie.aiState = "walk";        // "idle" | "walk" | "chase" | "attack"
+    zombie.chaseBlend = 0;          // 0 = idle/walk, 1 = full aggressive zombie chase
+    zombie.alerted = false;         // set true immediately if shot or within alert radius
+    zombie.idlePauseTimer = Math.random() < 0.32 ? 1.0 + Math.random() * 1.6 : 0; // Some spawn twitching in Idle!
+    zombie.patrolWalkTimer = 2.5 + Math.random() * 3.5;
+    zombie.attackAnim = 0;          // 0.65 -> 0 feral lunge bite & slash timer
+    zombie.attackSlashDir = Math.random() < 0.5 ? 1 : -1;
+    zombie.twitchTimer = 0.6 + Math.random() * 1.6;
+    zombie.twitchDuration = 0;
+    zombie.twitchYaw = 0;
+    zombie.twitchRoll = 0;
+    zombie.shoulderTwitch = 0;
     zombie.playedDieAnim = false;
 
     const hpBar = createHpBar(cfg.hpBarY);
@@ -3102,6 +3210,7 @@ export class ZombieManager {
     }
 
     zombie.hp -= amount;
+    zombie.alerted = true;
     zombie.hitFlash = 0.1;
     this._setZombieFlash(zombie, true);
     zombie.flinch = isHeadshot ? 0.44 : 0.24;
@@ -3437,11 +3546,424 @@ export class ZombieManager {
     if (z.severed.rightLeg && z.bones.rightLeg) z.bones.rightLeg.scale.set(0.001, 0.001, 0.001);
   }
 
+  _computeStepLegPose(phase, strideFwd, strideBack, kneeLift, dragScale = 1.0) {
+    // Normalize phase to [0, 2*PI): [0, PI) = planted stance pushing ground back; [PI, 2*PI) = lifted knee swing stepping forward!
+    const TWO_PI = Math.PI * 2;
+    let p = phase % TWO_PI;
+    if (p < 0) p += TWO_PI;
+
+    const fwd = strideFwd * dragScale;
+    const back = strideBack * dragScale;
+    const lift = kneeLift * dragScale;
+
+    if (p < Math.PI) {
+      // STANCE PHASE: foot planted firmly, leg sweeps steadily backward as body moves forward over it
+      const s = p / Math.PI; // 0 = heel strike in front, 0.5 = mid-stance under hip, 1 = toe-off behind
+      const thighX = -fwd + (fwd + back) * s;
+      let kneeX;
+      if (s < 0.24) {
+        // Weight-acceptance cushion right after heel strike
+        kneeX = THREE.MathUtils.lerp(0.08, 0.24, s / 0.24);
+      } else if (s < 0.72) {
+        // Straightening over planted foot at mid-stance
+        kneeX = THREE.MathUtils.lerp(0.24, 0.10, (s - 0.24) / 0.48);
+      } else {
+        // Pre-swing push-off bend before lifting heel
+        kneeX = THREE.MathUtils.lerp(0.10, 0.42 * dragScale, (s - 0.72) / 0.28);
+      }
+      return { thighX, kneeX, planted: true, stanceFrac: s };
+    } else {
+      // SWING PHASE: knee bends sharply & lifts foot clearly off ground, swings forward, extends to plant next step!
+      const u = (p - Math.PI) / Math.PI; // 0 = toe-off, 0.4 = high knee pass, 1 = heel strike
+      const ease = u * u * (3 - 2 * u);
+      const reachOvershoot = Math.sin(u * Math.PI) * 0.12 * fwd;
+      const thighX = back - (fwd + back) * ease - reachOvershoot;
+
+      let kneeX;
+      if (u < 0.38) {
+        // Rapid knee bend lifting boot/foot up off ground
+        const k = u / 0.38;
+        kneeX = THREE.MathUtils.lerp(0.42 * dragScale, lift, Math.sin(k * Math.PI * 0.5));
+      } else {
+        // Smooth shin extension forward right before heel-strike
+        const k = (u - 0.38) / 0.62;
+        const kSmooth = k * k * (3 - 2 * k);
+        kneeX = THREE.MathUtils.lerp(lift, 0.08, kSmooth);
+      }
+      return { thighX, kneeX, planted: false, stanceFrac: 0 };
+    }
+  }
+
+  _animateCustomGlbGait(z, dt, elapsed, dist) {
+    const b = z.bones;
+    const meta = z.gaitMeta || {
+      assetKey: "z01",
+      armStyle: "both",
+      asymHighLeft: true,
+      dragLeftLeg: false,
+      pelvisRestX: 0,
+      pelvisRestY: 0.92,
+      pelvisRestZ: 0,
+      headTiltBias: 0.14,
+    };
+    if (!b || !b.pelvis) return;
+
+    const lostLeftLeg = z.severed.leftLeg;
+    const lostRightLeg = z.severed.rightLeg;
+    const isCrawler = z.inherentCrawler || (lostLeftLeg && lostRightLeg);
+    const isOneLegged = !isCrawler && (lostLeftLeg || lostRightLeg);
+
+    // =========================================================================
+    // 4-STATE ZOMBIE ANIMATION STATE MACHINE: IDLE | WALK | CHASE | ATTACK
+    // =========================================================================
+    const alertRange = z.type === "runner" || z.type === "spiker" ? 16.5 : 13.5;
+    const loseRange = alertRange + 4.5;
+
+    if (z.attackAnim > 0) {
+      z.attackAnim = Math.max(0, z.attackAnim - dt);
+    }
+
+    if (z.alerted || dist <= alertRange) {
+      z.idlePauseTimer = 0;
+      z.aiState = z.attackAnim > 0 ? "attack" : "chase";
+    } else if (dist > loseRange || z.aiState !== "chase") {
+      // Distant un-alerted patrol: alternate between limping WALK and creepy twitching IDLE!
+      if ((z.idlePauseTimer || 0) > 0) {
+        z.idlePauseTimer -= dt;
+        z.aiState = "idle";
+        if (z.idlePauseTimer <= 0) {
+          z.patrolWalkTimer = 3.2 + Math.random() * 3.8;
+        }
+      } else {
+        z.patrolWalkTimer = (z.patrolWalkTimer ?? 4.0) - dt;
+        z.aiState = "walk";
+        if (z.patrolWalkTimer <= 0) {
+          z.idlePauseTimer = 1.4 + Math.random() * 1.8;
+        }
+      }
+    }
+
+    const isChasingOrAttack = z.aiState === "chase" || z.aiState === "attack";
+    z.chaseBlend = THREE.MathUtils.lerp(z.chaseBlend || 0, isChasingOrAttack ? 1.0 : 0.0, Math.min(1, 5.2 * dt));
+    const chase = z.chaseBlend;
+
+    // --- Creepy Erratic Twitch Generator (strongest during IDLE, also twitches in WALK/CHASE) ---
+    z.twitchTimer = (z.twitchTimer ?? 1.2) - dt;
+    if (z.twitchTimer <= 0) {
+      const freqScale = z.aiState === "idle" ? 0.55 : isChasingOrAttack ? 0.80 : 1.15;
+      z.twitchTimer = (0.55 + Math.random() * 1.45) * freqScale;
+      z.twitchDuration = 0.14 + Math.random() * 0.16;
+      z.twitchYaw = (Math.random() - 0.5) * 0.62;
+      z.twitchRoll = (Math.random() - 0.5) * 0.52;
+      z.shoulderTwitch = (Math.random() - 0.5) * 0.24;
+    }
+    let twitchFactor = 0;
+    if ((z.twitchDuration || 0) > 0) {
+      z.twitchDuration -= dt;
+      twitchFactor = Math.sin(Math.max(0, z.twitchDuration) * 26);
+    }
+
+    // --- Biomechanical Gait Parameters: WALK (heavy drag-leg sway) -> CHASE (leaning forward run!) ---
+    const isSprint = (z.type === "runner" || z.type === "spiker" || z.speed > 3.6) && chase > 0.35;
+    const isHeavy = z.type === "bloater" || z.type === "brute";
+    const strideLen = THREE.MathUtils.lerp(1.24, isSprint ? 1.88 : isHeavy ? 1.38 : 1.54, chase);
+    const strideFwd = THREE.MathUtils.lerp(0.60, isSprint ? 0.84 : isHeavy ? 0.56 : 0.68, chase);
+    const strideBack = THREE.MathUtils.lerp(0.42, isSprint ? 0.62 : isHeavy ? 0.42 : 0.50, chase);
+    const kneeLift = THREE.MathUtils.lerp(0.94, isSprint ? 1.38 : isHeavy ? 0.92 : 1.14, chase);
+    const bobAmp = THREE.MathUtils.lerp(0.068, isSprint ? 0.076 : isHeavy ? 0.078 : 0.062, chase);
+    const swayAmp = THREE.MathUtils.lerp(0.095, isSprint ? 0.048 : isHeavy ? 0.098 : 0.065, chase);
+    // Hunched back in Idle/Walk (+0.26), aggressively leaning forward in Chase (+0.38..+0.44)!
+    const baseHunch = THREE.MathUtils.lerp(0.26, isSprint ? 0.44 : isHeavy ? 0.28 : 0.36, chase);
+
+    // Dragging-one-leg asymmetry during Walk (good leg = 1.0, dragged leg = 0.42 stiff trailing drag!)
+    const dragFactor = THREE.MathUtils.lerp(0.42, isSprint ? 0.96 : 0.82, chase);
+    const leftDrag = meta.dragLeftLeg ? dragFactor : 1.0;
+    const rightDrag = meta.dragLeftLeg ? 1.0 : dragFactor;
+
+    // 1) Sync step cycle to actual ground movement (0 when in IDLE pause -> clean creepy twitching Idle!)
+    const stepDist = z.stepDistFrame || 0;
+    const instSpeed = dt > 1e-4 ? stepDist / dt : 0;
+    const inIdlePause = z.aiState === "idle";
+    const tryingToMove = !inIdlePause && dist > z.attackRange - 0.15;
+    const effectiveSpeed = inIdlePause
+      ? 0
+      : tryingToMove
+        ? Math.max(instSpeed, z.speed * (chase > 0.5 ? 0.45 : 0.30))
+        : instSpeed;
+    const targetMoveBlend = inIdlePause ? 0 : THREE.MathUtils.clamp(effectiveSpeed / 0.80, 0, 1);
+    z.moveBlend = THREE.MathUtils.lerp(z.moveBlend || 0, targetMoveBlend, Math.min(1, 9.5 * dt));
+
+    if (isCrawler) {
+      z.stepPhase += ((effectiveSpeed * dt) / 0.82) * Math.PI * 2 + (inIdlePause ? 0 : dt * 0.45);
+    } else if (effectiveSpeed > 0.04) {
+      z.stepPhase += ((effectiveSpeed * dt) / strideLen) * Math.PI * 2;
+    }
+
+    const p = z.stepPhase;
+    // Strong asymmetric limp warp while walking ("step... drag-step..."), smoother rapid run while chasing!
+    const limpWarp = THREE.MathUtils.lerp(0.28, isSprint ? 0.04 : 0.12, chase);
+    const pWarped = p + limpWarp * Math.sin(p);
+    const blend = z.moveBlend;
+    const idleW = 1 - blend;
+    const breathe = Math.sin(elapsed * 2.5 + z.animTime);
+    const idleSway = Math.sin(elapsed * 1.45 + z.animTime * 1.3);
+
+    // --- Feral 3-Phase ATTACK Envelope (Wind-up -> Lunge Bite & Diagonal Slash -> Recovery) ---
+    const ATK_DUR = 0.65;
+    let atkLungeZ = 0;
+    let atkTorsoPitch = 0;
+    let atkTorsoYaw = 0;
+    let atkHeadBitePitch = 0;
+    let atkHeadBiteYaw = 0;
+    let atkArmPitch = 0;
+    let atkArmSwipeY = 0;
+    let atkElbowBend = 0;
+    const sDir = z.attackSlashDir || 1;
+
+    if (z.attackAnim > 0) {
+      const t = 1 - z.attackAnim / ATK_DUR; // 0 -> 1
+      if (t < 0.28) {
+        // Phase 1: Wind-up (pull back, cock claws high, rear head back for bite!)
+        const u = Math.sin((t / 0.28) * Math.PI * 0.5);
+        atkLungeZ = -0.07 * u;
+        atkTorsoPitch = -0.16 * u;
+        atkTorsoYaw = -0.28 * sDir * u;
+        atkHeadBitePitch = -0.34 * u;
+        atkArmPitch = -0.88 * u; // raises arms high overhead/cocked
+        atkArmSwipeY = -0.26 * sDir * u;
+        atkElbowBend = -0.45 * u;
+      } else if (t < 0.64) {
+        // Phase 2: FERAL LUNGE BITE & DIAGONAL SLASH!
+        const u = (t - 0.28) / 0.36;
+        const strike = Math.sin(u * Math.PI * 0.5);
+        const snap = Math.sin(u * Math.PI);
+        atkLungeZ = THREE.MathUtils.lerp(-0.07, 0.28, strike);
+        atkTorsoPitch = THREE.MathUtils.lerp(-0.16, 0.42, strike);
+        atkTorsoYaw = THREE.MathUtils.lerp(-0.28, 0.36, strike) * sDir;
+        // Head lunges forward and snaps downward in a vicious feral bite!
+        atkHeadBitePitch = THREE.MathUtils.lerp(-0.34, 0.42, strike) + Math.sin(u * Math.PI * 3) * 0.10;
+        atkHeadBiteYaw = Math.sin(u * Math.PI * 2) * 0.18 * sDir;
+        // Claws slash violently downward & diagonally across target!
+        atkArmPitch = THREE.MathUtils.lerp(-0.88, 0.82, strike);
+        atkArmSwipeY = THREE.MathUtils.lerp(-0.26, 0.46, strike) * sDir;
+        atkElbowBend = THREE.MathUtils.lerp(-0.45, 0.15, snap);
+      } else {
+        // Phase 3: Smooth recovery back to Chase stance
+        const u = (t - 0.64) / 0.36;
+        const ease = 1 - u * u * (3 - 2 * u);
+        atkLungeZ = 0.28 * ease;
+        atkTorsoPitch = 0.42 * ease;
+        atkTorsoYaw = 0.36 * sDir * ease;
+        atkHeadBitePitch = 0.42 * ease;
+        atkArmPitch = 0.82 * ease;
+        atkArmSwipeY = 0.46 * sDir * ease;
+      }
+    }
+
+    // 2) Sky-dropper flailing while falling from the night sky
+    if (z.fallingFromSky || z.position.y > 0.4) {
+      const flail = Math.sin(elapsed * 20 + z.animTime);
+      z.bodyPivot.rotation.x = 0.26;
+      z.bodyPivot.rotation.z = flail * 0.10;
+      if (b.leftArm) b.leftArm.rotation.set(-2.05 + flail * 0.35, 0, -0.20);
+      if (b.rightArm) b.rightArm.rotation.set(-2.05 - flail * 0.35, 0, 0.20);
+      if (b.leftForearm) b.leftForearm.rotation.set(-0.55, 0, 0);
+      if (b.rightForearm) b.rightForearm.rotation.set(-0.55, 0, 0);
+      if (b.leftLeg) b.leftLeg.rotation.set(-0.35 + flail * 0.25, 0, 0);
+      if (b.rightLeg) b.rightLeg.rotation.set(0.25 - flail * 0.25, 0, 0);
+      if (b.leftShin) b.leftShin.rotation.set(0.85, 0, 0);
+      if (b.rightShin) b.rightShin.rotation.set(0.65, 0, 0);
+      this._enforceSeveredBones(z);
+      return;
+    }
+
+    // 3) Crawling pose (inherent crawler OR both legs blown off!) — alternating arm pull crawl + bite lunge!
+    if (isCrawler) {
+      const pull = Math.sin(p);
+      z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.24, Math.min(1, 9 * dt));
+      z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, 1.26 - z.flinch * 0.35, Math.min(1, 9 * dt));
+      z.bodyPivot.rotation.z = pull * 0.18 * Math.max(0.25, blend);
+
+      b.pelvis.position.set(meta.pelvisRestX, meta.pelvisRestY, meta.pelvisRestZ + atkLungeZ * 0.6);
+      b.pelvis.rotation.set(0, pull * 0.14 * blend, 0);
+      if (b.torso) b.torso.rotation.set(-0.18 + atkTorsoPitch * 0.4, -pull * 0.20 * blend + atkTorsoYaw * 0.5, pull * 0.12 * blend);
+      if (b.head) {
+        b.head.rotation.set(
+          -0.85 + atkHeadBitePitch * 0.8,
+          -pull * 0.14 + z.twitchYaw * twitchFactor,
+          meta.headTiltBias + z.twitchRoll * twitchFactor
+        );
+      }
+      if (b.leftArm) b.leftArm.rotation.set(-1.38 + pull * 0.75 * Math.max(0.25, blend) + atkArmPitch * 0.7, atkArmSwipeY * 0.5, -0.36);
+      if (b.rightArm) b.rightArm.rotation.set(-1.38 - pull * 0.75 * Math.max(0.25, blend) + atkArmPitch * 0.7, atkArmSwipeY * 0.5, 0.36);
+      if (b.leftForearm) b.leftForearm.rotation.set(-0.45 - Math.max(0, pull) * 0.35, 0, 0);
+      if (b.rightForearm) b.rightForearm.rotation.set(-0.45 - Math.max(0, -pull) * 0.35, 0, 0);
+      if (b.leftLeg) b.leftLeg.rotation.set(0.18 + pull * 0.15, 0, 0);
+      if (b.rightLeg) b.rightLeg.rotation.set(0.18 - pull * 0.15, 0, 0);
+      if (b.leftShin) b.leftShin.rotation.set(0.32, 0, 0);
+      if (b.rightShin) b.rightShin.rotation.set(0.32, 0, 0);
+      this._enforceSeveredBones(z);
+      return;
+    }
+
+    // 4) Upright 4-State Motion: IDLE (hunched twitching) | WALK (drag-leg sway) | CHASE (leaning run) | ATTACK (bite & slash)
+    const leftLeg = this._computeStepLegPose(pWarped, strideFwd, strideBack, kneeLift, leftDrag);
+    const rightLeg = this._computeStepLegPose(pWarped + Math.PI, strideFwd, strideBack, kneeLift, rightDrag);
+
+    // Extra stiff drag posture on the limping leg during WALK (drags slightly behind with straighter knee!)
+    const walkOnly = (1 - chase) * blend;
+    const dragBackOffset = 0.22 * walkOnly;
+    const lThighFinal = leftLeg.thighX * blend + (meta.dragLeftLeg ? dragBackOffset : 0) - 0.08 * idleW;
+    const rThighFinal = rightLeg.thighX * blend + (!meta.dragLeftLeg ? dragBackOffset : 0) + 0.06 * idleW;
+    const lKneeFinal = THREE.MathUtils.lerp(0.18, leftLeg.kneeX, blend) * (meta.dragLeftLeg ? THREE.MathUtils.lerp(1.0, 0.55, walkOnly) : 1.0);
+    const rKneeFinal = THREE.MathUtils.lerp(0.16, rightLeg.kneeX, blend) * (!meta.dragLeftLeg ? THREE.MathUtils.lerp(1.0, 0.55, walkOnly) : 1.0);
+
+    // Asymmetric limp drop & pronounced side-to-side sway!
+    const stepDrop = (1 - Math.cos(pWarped * 2 - 0.55)) * 0.5;
+    const dragSign = meta.dragLeftLeg ? -1 : 1;
+    const limpDip = Math.max(0, Math.sin(pWarped * dragSign)) * (1 - chase * 0.55) * 0.062;
+    const weightShiftX = Math.sin(pWarped) * swayAmp * blend + idleSway * 0.024 * idleW;
+    const pelvisYaw = Math.cos(pWarped) * (isSprint ? 0.22 : 0.18) * blend;
+    const pelvisRoll = Math.sin(pWarped) * THREE.MathUtils.lerp(0.13, isHeavy ? 0.12 : 0.08, chase) * blend +
+                       idleSway * 0.035 * idleW;
+
+    const limpDropY = isOneLegged ? -0.14 + Math.abs(Math.sin(pWarped)) * 0.12 : 0;
+    const limpTiltZ = lostLeftLeg ? -0.28 : lostRightLeg ? 0.28 : 0;
+
+    z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0, Math.min(1, 10 * dt));
+    z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, -z.flinch * 0.9, Math.min(1, 14 * dt));
+    z.bodyPivot.rotation.z = THREE.MathUtils.lerp(z.bodyPivot.rotation.z, limpTiltZ, Math.min(1, 10 * dt));
+
+    b.pelvis.position.set(
+      meta.pelvisRestX + weightShiftX,
+      meta.pelvisRestY - (stepDrop * bobAmp + limpDip) * blend + breathe * 0.014 * idleW + limpDropY,
+      meta.pelvisRestZ + atkLungeZ
+    );
+    b.pelvis.rotation.set(0, pelvisYaw, pelvisRoll);
+
+    if (b.leftLeg) b.leftLeg.rotation.set(lThighFinal, 0, -pelvisRoll * 0.45);
+    if (b.leftShin) b.leftShin.rotation.set(lKneeFinal, 0, 0);
+    if (b.rightLeg) b.rightLeg.rotation.set(rThighFinal, 0, -pelvisRoll * 0.45);
+    if (b.rightShin) b.rightShin.rotation.set(rKneeFinal, 0, 0);
+
+    // Hunched spine (Idle/Walk) -> Deep aggressive forward lean (Chase) -> Violent lunge twist (Attack)
+    if (b.torso) {
+      const torsoPitch = baseHunch + stepDrop * 0.075 * blend + breathe * 0.045 + atkTorsoPitch - z.flinch * 0.35;
+      const torsoYaw = -pelvisYaw * 1.2 + idleSway * 0.07 * idleW + z.shoulderTwitch * twitchFactor + atkTorsoYaw;
+      const torsoRoll = -Math.sin(pWarped) * THREE.MathUtils.lerp(0.17, isHeavy ? 0.14 : 0.095, chase) * blend +
+                        idleSway * 0.055 * idleW + z.shoulderTwitch * 0.6 * twitchFactor;
+      b.torso.rotation.set(torsoPitch, torsoYaw, torsoRoll);
+    }
+
+    // Creepy erratic head twitches (Idle/Walk) -> Locked feral glare (Chase) -> Vicious Bite snap (Attack)
+    if (b.head) {
+      const microJitter = Math.sin(elapsed * 6.2 + z.id * 2.3) * (idleW * 0.055 + 0.025);
+      const headPitch = -baseHunch * 0.60 + Math.sin(pWarped * 2 - 1.0) * 0.06 * blend + breathe * 0.045 + microJitter + atkHeadBitePitch;
+      const headYaw = Math.sin(pWarped - 0.6) * 0.13 * blend + Math.sin(elapsed * 1.8 + z.id) * 0.11 * idleW +
+                      z.twitchYaw * twitchFactor + atkHeadBiteYaw;
+      const headRoll = meta.headTiltBias + Math.sin(pWarped - 0.5) * 0.11 * blend + z.twitchRoll * twitchFactor;
+      b.head.rotation.set(headPitch, headYaw, headRoll);
+    }
+
+    // --- 4-State Arms & Elbows: IDLE (hanging straight down) -> WALK (limp swing) -> CHASE (reaching forward) -> ATTACK (feral slash!) ---
+    const armCounter = Math.cos(pWarped) * blend;
+    const grabWaveL = Math.sin(elapsed * 6.0 + z.animTime) * 0.14 * chase;
+    const grabWaveR = Math.sin(elapsed * 6.0 + z.animTime + 1.8) * 0.14 * chase;
+    const hasBriefcaseRight = meta.assetKey === "z04";
+    const hasBottleLeft = meta.assetKey === "z05";
+    const armStyle = meta.armStyle || "both";
+
+    // Left Arm
+    if (b.leftArm) {
+      // Idle: hangs limply straight down (-0.05); Walk: loose drooped sway (-0.18); Chase: reaches forward!
+      const idleL = -0.05 + breathe * 0.035 + z.shoulderTwitch * 0.4 * twitchFactor;
+      const walkL = -0.18 - armCounter * 0.36;
+      const calmL = THREE.MathUtils.lerp(idleL, walkL, blend);
+
+      let chaseL;
+      if (isSprint && armStyle === "both") {
+        chaseL = -0.85 - armCounter * 0.72;
+      } else if (armStyle === "rightOnly") {
+        chaseL = (hasBottleLeft ? -0.32 : -0.16) - armCounter * 0.44;
+      } else if (armStyle === "asymmetric") {
+        chaseL = (meta.asymHighLeft ? -1.46 : -0.76) - armCounter * 0.24 + grabWaveL;
+      } else if (hasBottleLeft) {
+        chaseL = -0.96 - armCounter * 0.32 + grabWaveL;
+      } else {
+        chaseL = -1.34 - armCounter * 0.24 + grabWaveL;
+      }
+      const lAtkWeight = armStyle === "rightOnly" ? 0.45 : 1.0;
+      const lPitch = THREE.MathUtils.lerp(calmL, chaseL, chase) + atkArmPitch * lAtkWeight;
+      const lYaw = (armStyle === "rightOnly" ? 0 : 0.08 * chase) + atkArmSwipeY * lAtkWeight;
+      // Idle hangs tightly down (-0.46), Chase reaches cleanly forward (-0.34)
+      const lRoll = THREE.MathUtils.lerp(-0.46, armStyle === "rightOnly" ? -0.44 : -0.34, chase);
+      b.leftArm.rotation.set(lPitch, lYaw, lRoll);
+    }
+    if (b.leftForearm) {
+      const idleEL = -0.16 + breathe * 0.03;
+      const walkEL = -0.24 - Math.max(0, -armCounter) * 0.16;
+      const calmEL = THREE.MathUtils.lerp(idleEL, walkEL, blend);
+      const chaseEL =
+        armStyle === "rightOnly"
+          ? -0.22 - Math.max(0, -armCounter) * 0.18
+          : isSprint && armStyle === "both"
+            ? -0.90 + armCounter * 0.22
+            : -0.44 - grabWaveL * 0.5;
+      b.leftForearm.rotation.set(THREE.MathUtils.lerp(calmEL, chaseEL, chase) + atkElbowBend, 0, 0);
+    }
+
+    // Right Arm
+    if (b.rightArm) {
+      const idleR = (hasBriefcaseRight ? -0.04 : -0.05) - breathe * 0.035 - z.shoulderTwitch * 0.4 * twitchFactor;
+      const walkR = (hasBriefcaseRight ? -0.10 : -0.18) + armCounter * 0.36;
+      const calmR = THREE.MathUtils.lerp(idleR, walkR, blend);
+
+      let chaseR;
+      if (isSprint && armStyle === "both") {
+        chaseR = -0.85 + armCounter * 0.72;
+      } else if (armStyle === "leftOnly") {
+        chaseR = (hasBriefcaseRight ? -0.16 : -0.16) + armCounter * 0.44;
+      } else if (armStyle === "asymmetric") {
+        chaseR = (!meta.asymHighLeft ? -1.46 : -0.76) + armCounter * 0.24 + grabWaveR;
+      } else if (hasBriefcaseRight) {
+        chaseR = -0.68 + armCounter * 0.38 + grabWaveR;
+      } else {
+        chaseR = -1.34 + armCounter * 0.24 + grabWaveR;
+      }
+      const rAtkWeight = armStyle === "leftOnly" ? (hasBriefcaseRight ? 0.95 : 0.45) : 1.0;
+      const rPitch = THREE.MathUtils.lerp(calmR, chaseR, chase) + atkArmPitch * rAtkWeight;
+      const rYaw = (armStyle === "leftOnly" ? 0 : -0.08 * chase) - atkArmSwipeY * rAtkWeight;
+      const rRoll = THREE.MathUtils.lerp(0.46, armStyle === "leftOnly" ? 0.44 : 0.34, chase);
+      b.rightArm.rotation.set(rPitch, rYaw, rRoll);
+    }
+    if (b.rightForearm) {
+      const idleER = hasBriefcaseRight ? -0.10 : -0.16 - breathe * 0.03;
+      const walkER = hasBriefcaseRight ? -0.16 : -0.24 - Math.max(0, armCounter) * 0.16;
+      const calmER = THREE.MathUtils.lerp(idleER, walkER, blend);
+      const chaseER =
+        armStyle === "leftOnly"
+          ? (hasBriefcaseRight ? -0.20 : -0.22 - Math.max(0, armCounter) * 0.18)
+          : isSprint && armStyle === "both"
+            ? -0.90 - armCounter * 0.22
+            : hasBriefcaseRight
+              ? -0.32
+              : -0.44 - grabWaveR * 0.5;
+      b.rightForearm.rotation.set(THREE.MathUtils.lerp(calmER, chaseER, chase) + atkElbowBend, 0, 0);
+    }
+
+    this._enforceSeveredBones(z);
+  }
+
   _animateZombieLimbs(z, dt, elapsed, dist) {
+    if (z.useProceduralGait && z.bones && z.bones.pelvis) {
+      this._animateCustomGlbGait(z, dt, elapsed, dist);
+      return;
+    }
+
     if (z.isSkinnedGlb && z.mixer) {
       const lostLeftLeg = z.severed.leftLeg;
       const lostRightLeg = z.severed.rightLeg;
-      const isCrawler = lostLeftLeg && lostRightLeg;
+      const isCrawler = z.inherentCrawler || (lostLeftLeg && lostRightLeg);
 
       if (z.actions && z.actions.move) {
         const atkRunning = !!(z.actions.attack && z.actions.attack.isRunning());
@@ -3450,11 +3972,16 @@ export class ZombieManager {
         z.actions.move.setEffectiveWeight(THREE.MathUtils.lerp(curW, targetMoveWeight, Math.min(1, 14 * dt)));
       }
 
-      z.mixer.update(dt);
+      z.mixer.update(z.fallingFromSky ? dt * 1.65 : dt);
       this._enforceSeveredBones(z);
 
+      if (z.fallingFromSky || z.position.y > 0.4) {
+        z.bodyPivot.rotation.x = 0.25;
+        return;
+      }
+
       if (isCrawler) {
-        z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.08, Math.min(1, 8 * dt));
+        z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.24, Math.min(1, 8 * dt));
         z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, 1.24 - z.flinch * 0.4, Math.min(1, 8 * dt));
       } else {
         const limpTilt = lostLeftLeg ? -0.24 : lostRightLeg ? 0.24 : 0;
@@ -3693,8 +4220,8 @@ export class ZombieManager {
 
       if (!z.alive) {
         z.deathTimer -= dt;
-        if (z.isSkinnedGlb && z.mixer) {
-          if (!z.playedDieAnim && z.actions && z.actions.die) {
+        if (z.isSkinnedGlb && z.mixer && z.actions && z.actions.die) {
+          if (!z.playedDieAnim) {
             z.playedDieAnim = true;
             if (z.actions.move) z.actions.move.fadeOut(0.12);
             if (z.actions.attack) z.actions.attack.stop();
@@ -3706,9 +4233,15 @@ export class ZombieManager {
           z.bodyPivot.rotation.z = THREE.MathUtils.lerp(z.bodyPivot.rotation.z, Math.PI, Math.min(1, 9 * dt));
           z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.24, Math.min(1, 8 * dt));
         } else {
+          if (z.isSkinnedGlb && !z.playedDieAnim) {
+            z.playedDieAnim = true;
+            if (z.actions && z.actions.move) z.actions.move.stop();
+            if (z.actions && z.actions.attack) z.actions.attack.stop();
+          }
           const fallTarget =
             z.inherentCrawler || (z.severed.leftLeg && z.severed.rightLeg) ? Math.PI / 2 : -Math.PI / 2;
           z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, fallTarget, Math.min(1, 8.5 * dt));
+          z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.14, Math.min(1, 8.5 * dt));
         }
         z.mesh.position.y = Math.max(-0.35, z.mesh.position.y - 0.16 * dt);
         if (z.deathTimer <= 0) {
@@ -3725,7 +4258,10 @@ export class ZombieManager {
       }
       z.flinch = Math.max(0, z.flinch - 2.4 * dt);
 
+      const prevMX = z.position.x;
+      const prevMZ = z.position.z;
       z.position.lerp(z.targetPos, smooth);
+      z.stepDistFrame = Math.hypot(z.position.x - prevMX, z.position.z - prevMZ);
       z.mesh.position.set(z.position.x, z.position.y, z.position.z);
       let diff = ((z.targetRotY - z.mesh.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
       if (diff < -Math.PI) diff += Math.PI * 2;
@@ -3854,8 +4390,8 @@ export class ZombieManager {
 
       if (!z.alive) {
         z.deathTimer -= dt;
-        if (z.isSkinnedGlb && z.mixer) {
-          if (!z.playedDieAnim && z.actions && z.actions.die) {
+        if (z.isSkinnedGlb && z.mixer && z.actions && z.actions.die) {
+          if (!z.playedDieAnim) {
             z.playedDieAnim = true;
             if (z.actions.move) z.actions.move.fadeOut(0.12);
             if (z.actions.attack) z.actions.attack.stop();
@@ -3867,9 +4403,15 @@ export class ZombieManager {
           z.bodyPivot.rotation.z = THREE.MathUtils.lerp(z.bodyPivot.rotation.z, Math.PI, Math.min(1, 9 * dt));
           z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.24, Math.min(1, 8 * dt));
         } else {
+          if (z.isSkinnedGlb && !z.playedDieAnim) {
+            z.playedDieAnim = true;
+            if (z.actions && z.actions.move) z.actions.move.stop();
+            if (z.actions && z.actions.attack) z.actions.attack.stop();
+          }
           const fallTarget =
             z.inherentCrawler || (z.severed.leftLeg && z.severed.rightLeg) ? Math.PI / 2 : -Math.PI / 2;
           z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, fallTarget, Math.min(1, 8.5 * dt));
+          z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.14, Math.min(1, 8.5 * dt));
         }
         z.mesh.position.y = Math.max(-0.35, z.mesh.position.y - 0.16 * dt);
         if (z.deathTimer <= 0) {
@@ -3940,7 +4482,7 @@ export class ZombieManager {
         if (z.knockdownState === "falling") {
           z.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.bodyPivot.rotation.x, -Math.PI / 2, Math.min(1, 13 * dt));
           z.bodyPivot.position.y = THREE.MathUtils.lerp(z.bodyPivot.position.y, 0.18, Math.min(1, 10 * dt));
-          if (!z.isSkinnedGlb) {
+          if (!z.isSkinnedGlb || z.useProceduralGait) {
             z.parts.leftArmPivot.rotation.x = -0.9;
             z.parts.rightArmPivot.rotation.x = -0.9;
           }
@@ -3951,7 +4493,7 @@ export class ZombieManager {
         } else if (z.knockdownState === "down") {
           z.bodyPivot.rotation.x = -Math.PI / 2;
           z.bodyPivot.position.y = 0.18;
-          if (!z.isSkinnedGlb) {
+          if (!z.isSkinnedGlb || z.useProceduralGait) {
             const twitch = Math.sin(elapsed * 14 + z.animTime);
             z.parts.leftArmPivot.rotation.x = -0.7 + twitch * 0.25;
             z.parts.rightArmPivot.rotation.x = -0.7 - twitch * 0.25;
@@ -3966,7 +4508,7 @@ export class ZombieManager {
           const progress = 1 - Math.max(0, z.knockdownTimer / 0.85);
           z.bodyPivot.rotation.x = THREE.MathUtils.lerp(-Math.PI / 2, 0, progress);
           z.bodyPivot.position.y = THREE.MathUtils.lerp(0.18, 0, progress);
-          if (!z.isSkinnedGlb) {
+          if (!z.isSkinnedGlb || z.useProceduralGait) {
             z.parts.leftArmPivot.rotation.x = -1.1 * (1 - progress);
             z.parts.rightArmPivot.rotation.x = -1.1 * (1 - progress);
           }
@@ -4019,12 +4561,21 @@ export class ZombieManager {
         }
       }
 
-      if (dist > z.attackRange - 0.15) {
-        let moveX = dirX * z.speed;
-        let moveZ = dirZ * z.speed;
+      const prevUX = z.position.x;
+      const prevUZ = z.position.z;
+      // 4-State movement speed: IDLE = paused twitching (0x), WALK = slow drag-leg shamble (0.56x), CHASE = full run (1.0x)!
+      const isIdlePaused = z.useProceduralGait && z.aiState === "idle";
+      const stateSpeedMul = !z.useProceduralGait
+        ? 1.0
+        : isIdlePaused
+          ? 0.0
+          : THREE.MathUtils.lerp(0.56, 1.0, z.chaseBlend || 0);
+      if (dist > z.attackRange - 0.15 && stateSpeedMul > 0.01) {
+        let moveX = dirX * z.speed * stateSpeedMul;
+        let moveZ = dirZ * z.speed * stateSpeedMul;
         // Spiker weaves laterally as it charges
         if (z.zigzag && dist > 2.2) {
-          const weave = Math.sin(elapsed * 5.2 + z.id * 1.7) * 1.9;
+          const weave = Math.sin(elapsed * 5.2 + z.id * 1.7) * 1.9 * stateSpeedMul;
           moveX += -dirZ * weave;
           moveZ += dirX * weave;
         }
@@ -4037,6 +4588,7 @@ export class ZombieManager {
 
       z.knockback.multiplyScalar(Math.max(0, 1 - 10 * dt));
       resolveCircleObstacles(z.position, z.radius, this.world.obstacles);
+      z.stepDistFrame = Math.hypot(z.position.x - prevUX, z.position.z - prevUZ);
 
       z.mesh.position.set(z.position.x, 0, z.position.z);
       z.mesh.rotation.y = Math.atan2(nearest.x - z.position.x, nearest.z - z.position.z);
@@ -4052,6 +4604,9 @@ export class ZombieManager {
       if (dist <= z.attackRange && z.attackTimer <= 0) {
         z.attackTimer = z.attackCooldown;
         z.grabAnim = 0.85;
+        z.attackAnim = 0.65;
+        z.attackSlashDir = -(z.attackSlashDir || 1);
+        z.aiState = "attack";
         if (z.isSkinnedGlb && z.actions && z.actions.attack) {
           z.actions.attack.reset().setEffectiveWeight(1).fadeIn(0.06).play();
         } else {

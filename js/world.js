@@ -2011,7 +2011,28 @@ export function buildWorld(scene) {
   };
 }
 
-export function resolveCircleObstacles(pos, radius, obstacles) {
+export function getSupportFloorY(x, z, radius, currentFootY, obstacles, stepMargin = 0.34) {
+  let floorY = 0;
+  const checkR = radius * 0.85;
+  const rSq = checkR * checkR;
+
+  for (let i = 0; i < obstacles.length; i++) {
+    const b = obstacles[i];
+    if (b.maxY == null || b.maxY <= floorY) continue;
+    if (b.maxY > currentFootY + stepMargin) continue;
+
+    const closestX = Math.max(b.minX, Math.min(x, b.maxX));
+    const closestZ = Math.max(b.minZ, Math.min(z, b.maxZ));
+    const dx = x - closestX;
+    const dz = z - closestZ;
+    if (dx * dx + dz * dz < rSq) {
+      floorY = b.maxY;
+    }
+  }
+  return floorY;
+}
+
+export function resolveCircleObstacles(pos, radius, obstacles, footY = null, stepClearance = 0.08) {
   const limit = ARENA_HALF - 1.1 - radius;
   if (pos.x < -limit) pos.x = -limit;
   if (pos.x > limit) pos.x = limit;
@@ -2020,6 +2041,11 @@ export function resolveCircleObstacles(pos, radius, obstacles) {
 
   for (let i = 0; i < obstacles.length; i++) {
     const b = obstacles[i];
+    // Allow player to jump/vault cleanly over low obstacles once feet clear (or reach vault clearance of) maxY!
+    if (footY !== null && b.maxY != null && footY + stepClearance >= b.maxY) {
+      continue;
+    }
+
     const closestX = Math.max(b.minX, Math.min(pos.x, b.maxX));
     const closestZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
     const dx = pos.x - closestX;

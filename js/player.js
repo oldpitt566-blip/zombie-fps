@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircleObstacles } from "./world.js";
+import { resolveCircleObstacles, getSupportFloorY } from "./world.js?v=5";
 
 export class PlayerController {
   constructor(camera, scene) {
@@ -154,12 +154,12 @@ export class PlayerController {
     if (this.isSprinting) speed = 8.4;
     else if (isAiming && !this.downed) speed = 3.2;
 
-    const accel = this.grounded ? 14 : 4;
+    const accel = this.grounded ? 14 : 7.5;
     this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, moveDir.x * speed, Math.min(1, accel * dt));
     this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, moveDir.z * speed, Math.min(1, accel * dt));
 
     if (!this.downed && this.keys.jump && this.grounded) {
-      this.velocity.y = 6.2;
+      this.velocity.y = 7.4;
       this.grounded = false;
     }
 
@@ -173,13 +173,28 @@ export class PlayerController {
     this.position.z += this.velocity.z * dt;
     this.position.y += this.velocity.y * dt;
 
-    if (this.position.y <= this.currentEyeHeight) {
-      this.position.y = this.currentEyeHeight;
+    // 3D Obstacle Vaulting & Step-Over: allow jumping over & standing on low obstacles (guardrails, tables, crates, barricades)
+    const rawFootY = Math.max(0, this.position.y - this.currentEyeHeight);
+    const stepClearance = this.grounded ? 0.36 : 0.42;
+
+    resolveCircleObstacles(this.position, this.radius, obstacles, rawFootY, stepClearance);
+
+    const floorY = getSupportFloorY(this.position.x, this.position.z, this.radius, rawFootY, obstacles, stepClearance);
+    const minEyeY = floorY + this.currentEyeHeight;
+
+    if (this.position.y <= minEyeY && this.velocity.y <= 0) {
+      // Smoothly lift onto low obstacle top when stepping/vaulting up, or snap cleanly on landing
+      const diffY = minEyeY - this.position.y;
+      if (diffY > 0.04 && diffY <= stepClearance + 0.08) {
+        this.position.y = THREE.MathUtils.lerp(this.position.y, minEyeY, Math.min(1, 18 * dt));
+      } else {
+        this.position.y = minEyeY;
+      }
       this.velocity.y = 0;
       this.grounded = true;
+    } else if (this.position.y > minEyeY + 0.06) {
+      this.grounded = false;
     }
-
-    resolveCircleObstacles(this.position, this.radius, obstacles);
 
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     this.moveSpeedRatio = Math.min(1.4, horizSpeed / 5.4);
