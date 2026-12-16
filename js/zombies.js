@@ -2,18 +2,19 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { resolveCircleObstacles } from "./world.js";
+import { resolveCircleObstacles } from "./world.js?v=7";
 
-// Preload the 5 custom procedural GLB zombie models (shared geometry & PBR textures for 60 FPS!)
+// Preload the 5 custom procedural GLB zombie models + Donut Boss GLB (shared geometry & PBR textures for 60 FPS!)
 const CUSTOM_ZOMBIE_GLBS = {
-  z01: { path: "./glb/zombie_01.glb?v=4", scene: null, clips: [], rawHeight: 1.82, yOffset: 0, listeners: [] },
-  z02: { path: "./glb/zombie_02.glb?v=4", scene: null, clips: [], rawHeight: 1.67, yOffset: 0, listeners: [] },
-  z03: { path: "./glb/zombie_03.glb?v=4", scene: null, clips: [], rawHeight: 1.67, yOffset: 0, listeners: [] },
-  z04: { path: "./glb/zombie_04.glb?v=4", scene: null, clips: [], rawHeight: 1.77, yOffset: 0, listeners: [] },
-  z05: { path: "./glb/zombie_05.glb?v=4", scene: null, clips: [], rawHeight: 1.69, yOffset: 0, listeners: [] },
+  z01: { path: "./glb/zombie_01.glb?v=7", scene: null, clips: [], rawHeight: 1.82, yOffset: 0, listeners: [] },
+  z02: { path: "./glb/zombie_02.glb?v=7", scene: null, clips: [], rawHeight: 1.67, yOffset: 0, listeners: [] },
+  z03: { path: "./glb/zombie_03.glb?v=7", scene: null, clips: [], rawHeight: 1.67, yOffset: 0, listeners: [] },
+  z04: { path: "./glb/zombie_04.glb?v=7", scene: null, clips: [], rawHeight: 1.77, yOffset: 0, listeners: [] },
+  z05: { path: "./glb/zombie_05.glb?v=7", scene: null, clips: [], rawHeight: 1.69, yOffset: 0, listeners: [] },
+  boss01: { path: "./glb/boss01.glb?v=7", scene: null, clips: [], rawHeight: 1.76, yOffset: 0, listeners: [] },
 };
 
-// Map every wave monster type in the game to one of the 5 custom GLB zombies
+// Map every wave monster type in the game to one of the custom GLB zombies
 const TYPE_TO_CUSTOM_GLB = {
   walker:  { assetKey: "z04", height: 1.88, animSpeed: 1.05 }, // 西裝公事包上班族喪屍
   camo:    { assetKey: "z01", height: 1.92, animSpeed: 1.12 }, // 迷彩軍人喪屍
@@ -24,6 +25,7 @@ const TYPE_TO_CUSTOM_GLB = {
   dropper: { assetKey: "z03", height: 1.76, animSpeed: 1.30 }, // 水手服空降女喪屍
   spiker:  { assetKey: "z03", height: 1.82, animSpeed: 1.38 }, // 水手服尖嘯女喪屍
   bloater: { assetKey: "z05", height: 2.02, animSpeed: 0.88 }, // 大肚腸道酒鬼爆裂屍
+  boss:    { assetKey: "boss01", height: 2.68, animSpeed: 0.78 }, // 甜甜圈暴食巨屍 BOSS
 };
 
 function preloadCustomZombieGlbs() {
@@ -298,6 +300,23 @@ const ZOMBIE_TYPES = {
     limbMatKey: "camoAsphalt",
     legMatKey: "camoAsphalt",
     isQuadruped: true,
+  },
+  boss: {
+    label: "甜甜圈暴食巨屍 BOSS",
+    hp: 1350,
+    limbHp: 9999,
+    speed: 2.38,
+    damage: 28,
+    attackRange: 2.55,
+    attackCooldown: 1.25,
+    score: 1500,
+    radius: 0.95,
+    hpBarY: 3.18,
+    bloodColor: 0x990b15,
+    limbMatKey: "bruteArmor",
+    legMatKey: "brutePants",
+    isBoss: true,
+    highDropRate: true,
   },
 };
 
@@ -2052,14 +2071,33 @@ function buildCustomGlbZombieModel(typeKey, zombieRef) {
 
     // Generous invisible head hitbox sphere so fast FPS headshots feel ultra-crisp!
     const invScale = 1 / Math.max(0.001, scale);
+    let eyeGlowGroup = null;
     if (bones.head) {
       const headHb = new THREE.Mesh(SHARED_GEOS.stumpSphere, SHARED_MATS.invisibleHitbox);
-      headHb.scale.setScalar(0.18 * invScale);
+      headHb.scale.setScalar((zombieRef.isBoss ? 0.28 : 0.18) * invScale);
       headHb.position.set(0, 0.14 * invScale, 0.01 * invScale);
       headHb.userData = { zombie: zombieRef, part: "head", origMat: SHARED_MATS.invisibleHitbox, woundParent: bones.head };
       bones.head.add(headHb);
       hitMeshes.push(headHb);
       byPart.head.push(headHb);
+
+      // Glowing Blood-Moon night eyes attached cleanly to Head bone (toggled during Blackout Night!)
+      eyeGlowGroup = new THREE.Group();
+      const eyeMat = new THREE.MeshBasicMaterial({
+        color: zombieRef.isBoss ? 0xff4da6 : zombieRef.explosive ? 0x6bff4d : 0xff2222,
+        fog: false,
+      });
+      const eyeGeo = new THREE.SphereGeometry(zombieRef.isBoss ? 0.019 : 0.014, 6, 5);
+      const eL = new THREE.Mesh(eyeGeo, eyeMat);
+      const eR = new THREE.Mesh(eyeGeo, eyeMat);
+      const eX = zombieRef.isBoss ? 0.044 : 0.034;
+      const eY = zombieRef.isBoss ? 0.150 : 0.146;
+      const eZ = zombieRef.isBoss ? 0.118 : 0.095;
+      eL.position.set(eX, eY, eZ);
+      eR.position.set(-eX, eY, eZ);
+      eyeGlowGroup.add(eL, eR);
+      eyeGlowGroup.visible = !!zombieRef.blackoutEyes;
+      bones.head.add(eyeGlowGroup);
     }
 
     // Attach bloody stumps cleanly at each real anatomical joint origin (hidden until severed!)
@@ -2090,7 +2128,9 @@ function buildCustomGlbZombieModel(typeKey, zombieRef) {
     // Store exact rest coordinates of Pelvis + per-zombie randomized arm reach personality!
     const armRoll = Math.random();
     let armStyle = "both";
-    if (mapCfg.assetKey === "z04") {
+    if (mapCfg.assetKey === "boss01") {
+      armStyle = "both";
+    } else if (mapCfg.assetKey === "z04") {
       // Businessman with right briefcase: mostly left-arm reach, sometimes both or right briefcase swing
       armStyle = armRoll < 0.55 ? "leftOnly" : armRoll < 0.80 ? "asymmetric" : "both";
     } else if (mapCfg.assetKey === "z05") {
@@ -2131,6 +2171,7 @@ function buildCustomGlbZombieModel(typeKey, zombieRef) {
     result.parts = parts;
     result.gaitMeta = gaitMeta;
     result.useProceduralGait = true;
+    result.eyeGlowGroup = eyeGlowGroup;
 
     if (zombieRef && zombieRef.mesh === root) {
       zombieRef.bones = bones;
@@ -2140,6 +2181,7 @@ function buildCustomGlbZombieModel(typeKey, zombieRef) {
       zombieRef.parts = parts;
       zombieRef.gaitMeta = gaitMeta;
       zombieRef.useProceduralGait = true;
+      zombieRef.eyeGlowGroup = eyeGlowGroup;
     }
   }
 
@@ -2272,6 +2314,41 @@ export class ZombieManager {
     this.waveCooldown = 0;
     this.groanTimer = 2.5;
     this.whisperTimer = 1.2;
+
+    // Boss, Blackout, Burning & Shockwave state
+    this.blackoutMode = false;
+    this.pauseWaveAdvance = false;
+    this.pendingBossSpawn = false;
+    this.bossProjectiles = [];
+    this.bossShockwaves = [];
+    this.kickShockwaves = [];
+
+    // Shared geometries/materials for Boss Donuts, Shockwaves & Fire Burn
+    this.donutDoughGeo = new THREE.TorusGeometry(0.32, 0.125, 10, 20);
+    this.donutIcingGeo = new THREE.TorusGeometry(0.32, 0.118, 8, 18);
+    this.donutDoughMat = new THREE.MeshStandardMaterial({ color: 0xc98a42, roughness: 0.72 });
+    this.donutIcingMat = new THREE.MeshStandardMaterial({
+      color: 0xff69b4,
+      emissive: 0x6a113c,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    });
+    this.donutSprinkleGeo = new THREE.BoxGeometry(0.055, 0.024, 0.024);
+    this.donutSprinkleMats = [
+      new THREE.MeshBasicMaterial({ color: 0xffe033 }),
+      new THREE.MeshBasicMaterial({ color: 0x33e6ff }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      new THREE.MeshBasicMaterial({ color: 0xff3b4d }),
+    ];
+    this.shockwaveRingGeo = new THREE.RingGeometry(0.76, 1.0, 28);
+    this.burnFlameGeo = new THREE.ConeGeometry(0.32, 0.95, 6);
+    this.burnFlameMat = new THREE.MeshBasicMaterial({
+      color: 0xff6e1a,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
   }
 
   reset() {
@@ -2285,6 +2362,15 @@ export class ZombieManager {
     }
     for (const g of this.goreDebris) this.scene.remove(g.mesh);
     for (const bd of this.bloodDrops) this.scene.remove(bd.mesh);
+    for (const dp of this.bossProjectiles) this.scene.remove(dp.mesh);
+    for (const sw of this.bossShockwaves) {
+      this.scene.remove(sw.mesh);
+      sw.mesh.material.dispose();
+    }
+    for (const kw of this.kickShockwaves) {
+      this.scene.remove(kw.mesh);
+      kw.mesh.material.dispose();
+    }
 
     this.zombies.length = 0;
     this.ambientRats.length = 0;
@@ -2298,6 +2384,9 @@ export class ZombieManager {
     this.explosionBursts.length = 0;
     this.goreDebris.length = 0;
     this.bloodDrops.length = 0;
+    this.bossProjectiles.length = 0;
+    this.bossShockwaves.length = 0;
+    this.kickShockwaves.length = 0;
     this.explosionLight.intensity = 0;
 
     this.wave = 1;
@@ -2306,6 +2395,9 @@ export class ZombieManager {
     this.waveCooldown = 0;
     this.groanTimer = 2.0;
     this.whisperTimer = 1.0;
+    this.blackoutMode = false;
+    this.pauseWaveAdvance = false;
+    this.pendingBossSpawn = false;
 
     // Populate the yard with 14 harmless scurrying street rats!
     for (let i = 0; i < 14; i++) {
@@ -2313,14 +2405,59 @@ export class ZombieManager {
     }
   }
 
-  startWave(waveNum, onWaveBanner, playerCount = 1) {
+  setBlackoutMode(active) {
+    this.blackoutMode = !!active;
+    for (let i = 0; i < this.zombies.length; i++) {
+      const z = this.zombies[i];
+      z.blackoutEyes = this.blackoutMode;
+      if (z.eyeGlowGroup) z.eyeGlowGroup.visible = this.blackoutMode;
+    }
+  }
+
+  getActiveBoss() {
+    for (let i = 0; i < this.zombies.length; i++) {
+      const z = this.zombies[i];
+      if (z.alive && z.isBoss) {
+        return { id: z.id, name: z.label, hp: Math.max(0, Math.round(z.hp)), maxHp: z.maxHp, position: z.position };
+      }
+    }
+    return null;
+  }
+
+  igniteZombie(zombie, duration = 4.2, dps = 18) {
+    if (!zombie || !zombie.alive) return;
+    zombie.burnTimer = Math.max(zombie.burnTimer || 0, duration);
+    zombie.burnDps = Math.max(zombie.burnDps || 0, dps);
+    if (!zombie.burnMesh && zombie.bodyPivot) {
+      const flame = new THREE.Mesh(this.burnFlameGeo, this.burnFlameMat);
+      flame.position.set(0, zombie.isBoss ? 1.55 : 1.05, 0.05);
+      if (zombie.isBoss) flame.scale.setScalar(1.65);
+      zombie.bodyPivot.add(flame);
+      zombie.burnMesh = flame;
+    }
+    if (zombie.burnMesh) zombie.burnMesh.visible = true;
+  }
+
+  spawnBossNow(playerPos, playerCount = 1) {
+    const candidates = this.world.spawnPoints.filter(
+      (pt) => pt.distanceToSquared(playerPos) > 15 * 15
+    );
+    const pool = candidates.length > 0 ? candidates : this.world.spawnPoints;
+    const base = pool[Math.floor(Math.random() * pool.length)];
+    const id = this.nextZombieId++;
+    const bossHp = Math.round((1350 + this.wave * 260) * (1 + Math.max(0, playerCount - 1) * 0.45));
+    return this._createZombieEntity("boss", id, base.x, base.z, bossHp, bossHp, 0);
+  }
+
+  startWave(waveNum, onWaveBanner, playerCount = 1, customCount = null) {
     this.wave = waveNum;
-    const baseCount = 6 + waveNum * 4;
+    const baseCount = customCount != null ? customCount : 6 + waveNum * 4;
     this.toSpawn = Math.round(baseCount * (1 + Math.max(0, playerCount - 1) * 0.45));
     this.spawnTimer = 0.6;
     this.waveCooldown = 0;
+    this.pendingBossSpawn = waveNum % 3 === 0;
     this.audio.playWaveHorn();
-    if (onWaveBanner) onWaveBanner(waveNum);
+    if (onWaveBanner) onWaveBanner(waveNum, this.pendingBossSpawn);
   }
 
   getAliveCount() {
@@ -2601,7 +2738,9 @@ export class ZombieManager {
     } else {
       speedVariance = 1.44 + Math.random() * 0.26;      // Fast frantic rusher
     }
-    const finalSpeed = Math.min(6.4, Math.max(1.05, cfg.speed * speedScale * speedVariance));
+    const finalSpeed = cfg.isBoss
+      ? Math.min(3.4, cfg.speed * (1 + Math.min(0.28, (this.wave - 1) * 0.03)))
+      : Math.min(6.4, Math.max(1.05, cfg.speed * speedScale * speedVariance));
 
     const zombie = {
       id,
@@ -2611,6 +2750,8 @@ export class ZombieManager {
       limbMatKey: cfg.limbMatKey,
       legMatKey: cfg.legMatKey,
       explosive: !!cfg.explosive,
+      isBoss: !!cfg.isBoss,
+      blackoutEyes: !!this.blackoutMode,
       inherentCrawler: !!cfg.inherentCrawler,
       isQuadruped: !!cfg.isQuadruped,
       zigzag: !!cfg.zigzag,
@@ -2633,6 +2774,17 @@ export class ZombieManager {
       flinch: 0,
       knockdownState: "none",
       knockdownTimer: 0,
+      kickedBarrelTimer: 0,
+      burnTimer: 0,
+      burnDps: 0,
+      burnTickAccum: 0,
+      burnMesh: null,
+      donutCooldown: cfg.isBoss ? 2.8 : 999,
+      donutThrowAnim: 0,
+      slamCooldown: cfg.isBoss ? 6.5 : 999,
+      slamAnim: 0,
+      chargeCooldown: cfg.isBoss ? 9.0 : 999,
+      chargeTimer: 0,
       fallingFromSky: spawnY > 0.5,
       fallVelY: 0,
       landRecoverTimer: 0,
@@ -2681,6 +2833,27 @@ export class ZombieManager {
     zombie.isSkinnedGlb = !!built.isSkinnedGlb;
     zombie.useProceduralGait = !!built.useProceduralGait;
     zombie.gaitMeta = built.gaitMeta || null;
+    zombie.eyeGlowGroup = built.eyeGlowGroup || null;
+    if (zombie.eyeGlowGroup) zombie.eyeGlowGroup.visible = this.blackoutMode;
+    if (zombie.isBoss) {
+      // Menacing pink-crimson boss ground aura ring
+      const aura = new THREE.Mesh(
+        this.shockwaveRingGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xff3b9a,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.04;
+      aura.scale.setScalar(1.35);
+      zombie.mesh.add(aura);
+      zombie.bossAura = aura;
+    }
     zombie.stepPhase = Math.random() * Math.PI * 2;
     zombie.moveBlend = 0.5;
     zombie.stepDistFrame = 0;
@@ -2792,11 +2965,32 @@ export class ZombieManager {
     zombie.woundCount += 1;
   }
 
-  kickZombiesInCone(origin, forwardDir, range = 2.85, cosHalfAngle = 0.52) {
+  kickZombiesInCone(origin, forwardDir, range = 2.85, cosHalfAngle = 0.52, shockwaveLevel = 0) {
     const kicked = [];
     const flatFwd = new THREE.Vector3(forwardDir.x, 0, forwardDir.z);
     if (flatFwd.lengthSq() < 1e-4) flatFwd.set(0, 0, -1);
     flatFwd.normalize();
+
+    const effRange = range + shockwaveLevel * 0.95;
+    const effCos = Math.max(-0.2, cosHalfAngle - shockwaveLevel * 0.18);
+    const kickDmg = 16 + shockwaveLevel * 14;
+
+    if (shockwaveLevel > 0) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x45f3ff,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(this.shockwaveRingGeo, mat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(origin.x + flatFwd.x * 1.1, 0.14, origin.z + flatFwd.z * 1.1);
+      ring.scale.setScalar(0.5);
+      this.scene.add(ring);
+      this.kickShockwaves.push({ mesh: ring, life: 0.34, maxLife: 0.34, maxScale: 2.2 + shockwaveLevel * 1.15 });
+    }
 
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
@@ -2804,27 +2998,29 @@ export class ZombieManager {
       const dx = z.position.x - origin.x;
       const dz = z.position.z - origin.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > range + z.radius || dist < 0.01) continue;
+      if (dist > effRange + z.radius || dist < 0.01) continue;
 
       const dot = (dx * flatFwd.x + dz * flatFwd.z) / dist;
-      if (dot < cosHalfAngle) continue;
+      if (dot < effCos) continue;
 
       const pushDir = new THREE.Vector3(dx / dist, 0, dz / dist);
-      const power = z.type === "brute" ? 5.6 : 8.8;
+      const basePower = z.isBoss ? 3.2 : z.type === "brute" ? 5.6 : 9.2;
+      const power = basePower + shockwaveLevel * (z.isBoss ? 1.4 : 4.2);
       z.knockback.copy(pushDir).multiplyScalar(power);
+      z.kickedBarrelTimer = 0.95;
       z.hitFlash = 0.12;
       this._setZombieFlash(z, true);
 
       const isCrawler = z.inherentCrawler || (z.severed.leftLeg && z.severed.rightLeg);
-      if (!isCrawler && !z.fallingFromSky) {
+      if (!isCrawler && !z.fallingFromSky && !z.isBoss) {
         z.knockdownState = "falling";
-        z.knockdownTimer = z.type === "brute" ? 0.25 : 0.32;
+        z.knockdownTimer = z.type === "brute" ? 0.25 : 0.34;
         if (this.onNetEvent) {
           this.onNetEvent({ kind: "kick", zId: z.id });
         }
       }
 
-      const dmgRes = this.damageZombie(z, 16, "body", pushDir, null, false, false);
+      const dmgRes = this.damageZombie(z, kickDmg, "body", pushDir, null, false, false);
       kicked.push({ zombie: z, killed: dmgRes.killed, splashKills: dmgRes.splashKills || [] });
     }
 
@@ -3209,12 +3405,20 @@ export class ZombieManager {
       }
     }
 
-    zombie.hp -= amount;
+    // Boss weakpoint mechanic: HEAD takes massive bonus crit (2.1x!), body/limbs have thick fat armor (0.55x)
+    let appliedDamage = amount;
+    if (zombie.isBoss) {
+      appliedDamage = isHeadshot ? Math.round(amount * 2.1) : Math.max(2, Math.round(amount * 0.55));
+    }
+
+    zombie.hp -= appliedDamage;
     zombie.alerted = true;
     zombie.hitFlash = 0.1;
     this._setZombieFlash(zombie, true);
-    zombie.flinch = isHeadshot ? 0.44 : 0.24;
-    zombie.knockback.addScaledVector(hitDir, isHeadshot ? 2.8 : 1.5);
+    zombie.flinch = zombie.isBoss ? (isHeadshot ? 0.22 : 0.06) : isHeadshot ? 0.44 : 0.24;
+    if (hitDir) {
+      zombie.knockback.addScaledVector(hitDir, zombie.isBoss ? 0.45 : isHeadshot ? 2.8 : 1.5);
+    }
     zombie.knockback.y = 0;
 
     let severedPart = null;
@@ -3264,14 +3468,22 @@ export class ZombieManager {
       this._spawnGroundDecal(zombie.position.x, zombie.position.z, zombie.explosive, 1.55);
       this._maybeSpawnPickup(zombie.position, zombie.highDropRate ? 0.72 : 0.34);
 
+      if (zombie.burnMesh) zombie.burnMesh.visible = false;
+      if (zombie.bossAura) zombie.bossAura.visible = false;
+      if (zombie.isBoss) {
+        // Boss drops guaranteed medkit + ammo shower on death!
+        this.spawnLootAt(zombie.position.clone().add(new THREE.Vector3(-0.9, 0, 0)), "medkit");
+        this.spawnLootAt(zombie.position.clone().add(new THREE.Vector3(0.9, 0, 0)), "ammo");
+      }
+
       let splashKills = [];
       if (zombie.explosive && !fromBlast) {
         splashKills = this._triggerBloaterExplosion(zombie);
       }
-      return { killed: true, splashKills, severedPart, headExploded };
+      return { killed: true, splashKills, severedPart, headExploded, appliedDamage };
     }
 
-    return { killed: false, splashKills: [], severedPart, headExploded };
+    return { killed: false, splashKills: [], severedPart, headExploded, appliedDamage };
   }
 
   _maybeSpawnPickup(pos, dropChance = 0.34) {
@@ -3951,6 +4163,25 @@ export class ZombieManager {
       b.rightForearm.rotation.set(THREE.MathUtils.lerp(calmER, chaseER, chase) + atkElbowBend, 0, 0);
     }
 
+    // Boss special arm pose overrides (giant donut throw windup / overhead ground slam!)
+    if (z.isBoss) {
+      if (z.donutThrowAnim > 0) {
+        z.donutThrowAnim = Math.max(0, z.donutThrowAnim - dt * 1.9);
+        const t = 1 - z.donutThrowAnim;
+        const throwPitch = t < 0.45 ? THREE.MathUtils.lerp(-0.4, -2.55, t / 0.45) : THREE.MathUtils.lerp(-2.55, -0.35, (t - 0.45) / 0.55);
+        if (b.rightArm) b.rightArm.rotation.set(throwPitch, -0.18, 0.25);
+        if (b.rightForearm) b.rightForearm.rotation.set(-0.35, 0, 0);
+        if (b.torso) b.torso.rotation.y += (t < 0.45 ? -0.35 : 0.42) * Math.sin(t * Math.PI);
+      } else if (z.slamAnim > 0) {
+        z.slamAnim = Math.max(0, z.slamAnim - dt * 1.45);
+        const t = 1 - z.slamAnim;
+        const slamPitch = t < 0.5 ? THREE.MathUtils.lerp(-0.4, -2.65, t / 0.5) : THREE.MathUtils.lerp(-2.65, -0.15, (t - 0.5) / 0.5);
+        if (b.leftArm) b.leftArm.rotation.set(slamPitch, 0.15, -0.2);
+        if (b.rightArm) b.rightArm.rotation.set(slamPitch, -0.15, 0.2);
+        if (b.torso) b.torso.rotation.x += (t < 0.5 ? -0.22 : 0.45) * Math.sin(t * Math.PI);
+      }
+    }
+
     this._enforceSeveredBones(z);
   }
 
@@ -4256,6 +4487,34 @@ export class ZombieManager {
         z.hitFlash -= dt;
         if (z.hitFlash <= 0) this._setZombieFlash(z, false);
       }
+
+      // Incendiary Burning DoT (from Shotgun Incendiary Perk or Flame Overdrive!)
+      if (z.burnTimer > 0) {
+        z.burnTimer -= dt;
+        z.burnTickAccum += dt;
+        if (z.burnMesh) {
+          const fScale = (z.isBoss ? 1.65 : 1.0) * (0.85 + Math.sin(elapsed * 26 + z.id) * 0.22);
+          z.burnMesh.scale.set(fScale, fScale * (0.9 + Math.cos(elapsed * 32 + z.id) * 0.25), fScale);
+          z.burnMesh.rotation.y += dt * 6;
+        }
+        if (z.burnTickAccum >= 0.35) {
+          z.burnTickAccum = 0;
+          const bDmg = Math.max(4, Math.round(z.burnDps * 0.35));
+          const bRes = this.damageZombie(z, bDmg, "body", new THREE.Vector3(0, 0, 0), null, false, false);
+          if (bRes.killed && callbacks && callbacks.onBurnKill) {
+            callbacks.onBurnKill(z, bRes.splashKills || []);
+          }
+          if (!z.alive) continue;
+        }
+        if (z.burnTimer <= 0 && z.burnMesh) {
+          z.burnMesh.visible = false;
+        }
+      }
+
+      if (z.kickedBarrelTimer > 0) {
+        z.kickedBarrelTimer = Math.max(0, z.kickedBarrelTimer - dt);
+        this._checkKickedBarrelCollision(z, callbacks);
+      }
       z.flinch = Math.max(0, z.flinch - 2.4 * dt);
 
       const prevMX = z.position.x;
@@ -4289,6 +4548,40 @@ export class ZombieManager {
 
       const dist = Math.hypot(px - z.position.x, pz - z.position.z);
       this._animateZombieLimbs(z, dt, elapsed, dist);
+
+      // Donut Boss special abilities: Giant Spinning Donut Throw + Ground-Slam Shockwave + Feral Charge!
+      if (z.isBoss) {
+        if (z.bossAura) {
+          const ap = 1.25 + Math.sin(elapsed * 4.5) * 0.15;
+          z.bossAura.scale.setScalar(ap);
+        }
+        if (z.chargeTimer > 0) z.chargeTimer = Math.max(0, z.chargeTimer - dt);
+        z.donutCooldown -= dt;
+        z.slamCooldown -= dt;
+        z.chargeCooldown -= dt;
+
+        // 1) Throw Giant Pink-Frosted Donut at player (mid-long range)
+        if (z.donutCooldown <= 0 && dist > 3.6 && dist < 26) {
+          z.donutCooldown = 3.2 + Math.random() * 1.4;
+          z.donutThrowAnim = 1.0;
+          this._spawnDonutProjectile(z, nearest);
+          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("donut", z);
+        }
+        // 2) Ground-Slam Shockwave (close-mid range — jump to dodge!)
+        else if (z.slamCooldown <= 0 && dist < 8.8) {
+          z.slamCooldown = 6.8 + Math.random() * 2.2;
+          z.slamAnim = 1.0;
+          this._spawnBossShockwave(z.position);
+          if (this.audio.playExplosion) this.audio.playExplosion();
+          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("slam", z);
+        }
+        // 3) Feral Rush Charge!
+        else if (z.chargeCooldown <= 0 && dist > 6.5 && dist < 22) {
+          z.chargeCooldown = 9.5 + Math.random() * 3.0;
+          z.chargeTimer = 2.2;
+          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("charge", z);
+        }
+      }
     }
 
     this._updateSharedVfx(dt);
@@ -4312,7 +4605,181 @@ export class ZombieManager {
     }
   }
 
+  _spawnDonutProjectile(boss, targetPos) {
+    const group = new THREE.Group();
+    const dough = new THREE.Mesh(this.donutDoughGeo, this.donutDoughMat);
+    const icing = new THREE.Mesh(this.donutIcingGeo, this.donutIcingMat);
+    icing.position.z = 0.04;
+    group.add(dough, icing);
+
+    for (let s = 0; s < 10; s++) {
+      const ang = (s / 10) * Math.PI * 2;
+      const sp = new THREE.Mesh(
+        this.donutSprinkleGeo,
+        this.donutSprinkleMats[s % this.donutSprinkleMats.length]
+      );
+      sp.position.set(Math.cos(ang) * 0.31, Math.sin(ang) * 0.31, 0.14);
+      sp.rotation.z = ang + 0.6;
+      group.add(sp);
+    }
+
+    const startPos = new THREE.Vector3(boss.position.x, 2.05, boss.position.z);
+    if (boss.bones && boss.bones.rightForearm) {
+      boss.bones.rightForearm.getWorldPosition(startPos);
+    }
+    group.position.copy(startPos);
+    this.scene.add(group);
+
+    const dx = targetPos.x - startPos.x;
+    const dz = targetPos.z - startPos.z;
+    const horizDist = Math.max(1.5, Math.hypot(dx, dz));
+    const speed = 15.8;
+    const flightTime = horizDist / speed;
+    const targetY = 1.25;
+    const gravity = 10.5;
+    const vy = (targetY - startPos.y + 0.5 * gravity * flightTime * flightTime) / Math.max(0.25, flightTime);
+
+    this.bossProjectiles.push({
+      mesh: group,
+      pos: startPos.clone(),
+      vel: new THREE.Vector3((dx / horizDist) * speed, Math.min(10, Math.max(-2, vy)), (dz / horizDist) * speed),
+      gravity,
+      life: 3.4,
+      damage: 22,
+    });
+  }
+
+  _spawnBossShockwave(origin) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xff4b2b,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(this.shockwaveRingGeo, mat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(origin.x, 0.1, origin.z);
+    ring.scale.setScalar(0.8);
+    this.scene.add(ring);
+
+    this.bossShockwaves.push({
+      mesh: ring,
+      origin: new THREE.Vector3(origin.x, 0, origin.z),
+      radius: 0.8,
+      maxRadius: 9.2,
+      speed: 10.5,
+      hitLocal: false,
+      damage: 24,
+    });
+  }
+
+  _updateBossCombatEffects(dt, player, callbacks) {
+    // 1) Update Boss spinning pink-frosted donut projectiles
+    for (let i = this.bossProjectiles.length - 1; i >= 0; i--) {
+      const p = this.bossProjectiles[i];
+      p.life -= dt;
+      p.vel.y -= p.gravity * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      p.mesh.position.copy(p.pos);
+      p.mesh.rotation.x += dt * 9.5;
+      p.mesh.rotation.y += dt * 7.2;
+
+      let impacted = false;
+      if (!player.downed) {
+        const dx = p.pos.x - player.position.x;
+        const dy = p.pos.y - (player.position.y + 1.15);
+        const dz = p.pos.z - player.position.z;
+        if (dx * dx + dy * dy + dz * dz < 1.18 * 1.18) {
+          impacted = true;
+          if (callbacks && callbacks.onPlayerHit) callbacks.onPlayerHit(p.damage, "甜甜圈重擊！");
+          player.addDamageShake(0.11);
+          const push = new THREE.Vector3(p.vel.x, 0, p.vel.z).normalize();
+          player.position.addScaledVector(push, 0.55);
+          resolveCircleObstacles(player.position, player.radius, this.world.obstacles);
+        }
+      }
+
+      if (!impacted && p.pos.y <= 0.25) {
+        impacted = true;
+      }
+
+      if (impacted || p.life <= 0) {
+        // Pink frosting & dough splatter particles
+        this._emitBloodSpray(p.pos, false, 8, 3.0, 3.2);
+        this.scene.remove(p.mesh);
+        this.bossProjectiles.splice(i, 1);
+      }
+    }
+
+    // 2) Update Boss ground-slam expanding shockwave rings (players can JUMP over them!)
+    for (let i = this.bossShockwaves.length - 1; i >= 0; i--) {
+      const sw = this.bossShockwaves[i];
+      sw.radius += sw.speed * dt;
+      sw.mesh.scale.setScalar(sw.radius);
+      const t = sw.radius / sw.maxRadius;
+      sw.mesh.material.opacity = Math.max(0, (1 - t) * 0.9);
+
+      if (!sw.hitLocal && !player.downed) {
+        const d = Math.hypot(player.position.x - sw.origin.x, player.position.z - sw.origin.z);
+        // Hit if the ring wave passes through player AND player isn't jumping above it!
+        if (Math.abs(d - sw.radius) < 1.05 && player.position.y < 0.58) {
+          sw.hitLocal = true;
+          if (callbacks && callbacks.onPlayerHit) callbacks.onPlayerHit(sw.damage, "震地衝擊波！");
+          player.addDamageShake(0.14);
+          player.velocityY = Math.max(player.velocityY, 4.4);
+        }
+      }
+
+      if (sw.radius >= sw.maxRadius) {
+        this.scene.remove(sw.mesh);
+        sw.mesh.material.dispose();
+        this.bossShockwaves.splice(i, 1);
+      }
+    }
+
+    // 3) Update Player Shockwave Kick rings
+    for (let i = this.kickShockwaves.length - 1; i >= 0; i--) {
+      const kw = this.kickShockwaves[i];
+      kw.life -= dt;
+      const t = 1 - Math.max(0, kw.life / kw.maxLife);
+      kw.mesh.scale.setScalar(0.5 + t * kw.maxScale);
+      kw.mesh.material.opacity = Math.max(0, (1 - t) * 0.85);
+      if (kw.life <= 0) {
+        this.scene.remove(kw.mesh);
+        kw.mesh.material.dispose();
+        this.kickShockwaves.splice(i, 1);
+      }
+    }
+  }
+
+  _checkKickedBarrelCollision(z, callbacks) {
+    if (!z.kickedBarrelTimer || z.kickedBarrelTimer <= 0) return;
+    if (!this.world || !this.world.explosiveBarrels) return;
+    const barrels = this.world.explosiveBarrels;
+    for (let bi = 0; bi < barrels.length; bi++) {
+      const b = barrels[bi];
+      if (!b.alive) continue;
+      const d = Math.hypot(z.position.x - b.position.x, z.position.z - b.position.z);
+      if (d < 1.25 + z.radius) {
+        z.kickedBarrelTimer = 0;
+        if (callbacks && callbacks.onKickedZombieHitBarrel) {
+          callbacks.onKickedZombieHitBarrel(b, z);
+        }
+        return;
+      }
+    }
+  }
+
   update(dt, elapsed, player, weapon, camera, callbacks, extraTargets = [], playerCount = 1) {
+    // Spawn Boss on every 3rd wave!
+    if (this.pendingBossSpawn && this.spawnTimer <= 0.15) {
+      this.pendingBossSpawn = false;
+      const boss = this.spawnBossNow(player.position, playerCount);
+      if (callbacks && callbacks.onBossSpawn) callbacks.onBossSpawn(boss);
+    }
+
     // Spawn cadence (capped cleanly for smooth FPS)
     if (this.toSpawn > 0) {
       const maxConcurrent = Math.min(22, 9 + this.wave * 2 + (playerCount - 1) * 2);
@@ -4324,7 +4791,7 @@ export class ZombieManager {
         this.toSpawn -= 1;
         this.spawnTimer = Math.max(0.32, 1.2 - this.wave * 0.08);
       }
-    } else {
+    } else if (!this.pauseWaveAdvance) {
       const anyAlive = this.zombies.some((z) => z.alive);
       if (!anyAlive) {
         if (this.waveCooldown <= 0) {
@@ -4427,6 +4894,34 @@ export class ZombieManager {
         if (z.hitFlash <= 0) this._setZombieFlash(z, false);
       }
 
+      // Incendiary Burning DoT (from Shotgun Incendiary Perk or Flame Overdrive!)
+      if (z.burnTimer > 0) {
+        z.burnTimer -= dt;
+        z.burnTickAccum += dt;
+        if (z.burnMesh) {
+          const fScale = (z.isBoss ? 1.65 : 1.0) * (0.85 + Math.sin(elapsed * 26 + z.id) * 0.22);
+          z.burnMesh.scale.set(fScale, fScale * (0.9 + Math.cos(elapsed * 32 + z.id) * 0.25), fScale);
+          z.burnMesh.rotation.y += dt * 6;
+        }
+        if (z.burnTickAccum >= 0.35) {
+          z.burnTickAccum = 0;
+          const bDmg = Math.max(4, Math.round(z.burnDps * 0.35));
+          const bRes = this.damageZombie(z, bDmg, "body", new THREE.Vector3(0, 0, 0), null, false, false);
+          if (bRes.killed && callbacks && callbacks.onBurnKill) {
+            callbacks.onBurnKill(z, bRes.splashKills || []);
+          }
+          if (!z.alive) continue;
+        }
+        if (z.burnTimer <= 0 && z.burnMesh) {
+          z.burnMesh.visible = false;
+        }
+      }
+
+      if (z.kickedBarrelTimer > 0) {
+        z.kickedBarrelTimer = Math.max(0, z.kickedBarrelTimer - dt);
+        this._checkKickedBarrelCollision(z, callbacks);
+      }
+
       z.flinch = Math.max(0, z.flinch - 2.4 * dt);
       z.grabAnim = Math.max(0, z.grabAnim - 2.8 * dt);
 
@@ -4467,6 +4962,7 @@ export class ZombieManager {
         z.position.z += z.knockback.z * dt;
         z.knockback.multiplyScalar(Math.max(0, 1 - 6.5 * dt));
         resolveCircleObstacles(z.position, z.radius, this.world.obstacles);
+        this._checkKickedBarrelCollision(z, callbacks);
         z.mesh.position.set(z.position.x, 0, z.position.z);
 
         if (z.hpBar.group.visible) {
@@ -4564,12 +5060,13 @@ export class ZombieManager {
       const prevUX = z.position.x;
       const prevUZ = z.position.z;
       // 4-State movement speed: IDLE = paused twitching (0x), WALK = slow drag-leg shamble (0.56x), CHASE = full run (1.0x)!
-      const isIdlePaused = z.useProceduralGait && z.aiState === "idle";
+      const isIdlePaused = z.useProceduralGait && z.aiState === "idle" && !z.isBoss;
+      const bossChargeBoost = z.isBoss && z.chargeTimer > 0 ? 2.05 : 1.0;
       const stateSpeedMul = !z.useProceduralGait
         ? 1.0
         : isIdlePaused
           ? 0.0
-          : THREE.MathUtils.lerp(0.56, 1.0, z.chaseBlend || 0);
+          : THREE.MathUtils.lerp(0.56, 1.0, z.chaseBlend || 0) * bossChargeBoost;
       if (dist > z.attackRange - 0.15 && stateSpeedMul > 0.01) {
         let moveX = dirX * z.speed * stateSpeedMul;
         let moveZ = dirZ * z.speed * stateSpeedMul;
@@ -4600,6 +5097,40 @@ export class ZombieManager {
 
       this._animateZombieLimbs(z, dt, elapsed, dist);
 
+      // Donut Boss special abilities: Giant Spinning Donut Throw + Ground-Slam Shockwave + Feral Charge!
+      if (z.isBoss) {
+        if (z.bossAura) {
+          const ap = 1.25 + Math.sin(elapsed * 4.5) * 0.15;
+          z.bossAura.scale.setScalar(ap);
+        }
+        if (z.chargeTimer > 0) z.chargeTimer = Math.max(0, z.chargeTimer - dt);
+        z.donutCooldown -= dt;
+        z.slamCooldown -= dt;
+        z.chargeCooldown -= dt;
+
+        // 1) Throw Giant Pink-Frosted Donut at player (mid-long range)
+        if (z.donutCooldown <= 0 && dist > 3.6 && dist < 26) {
+          z.donutCooldown = 3.2 + Math.random() * 1.4;
+          z.donutThrowAnim = 1.0;
+          this._spawnDonutProjectile(z, nearest);
+          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("donut", z);
+        }
+        // 2) Ground-Slam Shockwave (close-mid range — jump to dodge!)
+        else if (z.slamCooldown <= 0 && dist < 8.8) {
+          z.slamCooldown = 6.8 + Math.random() * 2.2;
+          z.slamAnim = 1.0;
+          this._spawnBossShockwave(z.position);
+          if (this.audio.playExplosion) this.audio.playExplosion();
+          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("slam", z);
+        }
+        // 3) Feral Rush Charge!
+        else if (z.chargeCooldown <= 0 && dist > 6.5 && dist < 22) {
+          z.chargeCooldown = 9.5 + Math.random() * 3.0;
+          z.chargeTimer = 2.2;
+          if (callbacks && callbacks.onBossAction) callbacks.onBossAction("charge", z);
+        }
+      }
+
       z.attackTimer -= dt;
       if (dist <= z.attackRange && z.attackTimer <= 0) {
         z.attackTimer = z.attackCooldown;
@@ -4622,6 +5153,7 @@ export class ZombieManager {
     }
 
     this._updateSharedVfx(dt);
+    this._updateBossCombatEffects(dt, player, callbacks);
     this._updateAmbientRats(dt, elapsed, player);
 
     // Pickups (local Host pickup check + lifetime decay)

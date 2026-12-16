@@ -523,6 +523,18 @@ export class WeaponSystem {
     this.onCrateHit = null;
     this.onPropHit = null;
 
+    // Roguelite Perks & Military Airdrop 15s Super Buff
+    this.perks = {
+      incendiary: 0,
+      pierce: 0,
+      headshotHeal: 0,
+      killRefill: 0,
+      shockwaveKick: 0,
+      reloadSpeed: 0,
+      katanaFury: 0,
+    };
+    this.superBuff = null;
+
     this.switchWeapon("rifle", true);
   }
 
@@ -554,6 +566,16 @@ export class WeaponSystem {
     this.slashArc.visible = false;
     this.isTriggerHeld = false;
     this.isAiming = false;
+    this.perks = {
+      incendiary: 0,
+      pierce: 0,
+      headshotHeal: 0,
+      killRefill: 0,
+      shockwaveKick: 0,
+      reloadSpeed: 0,
+      katanaFury: 0,
+    };
+    this.superBuff = null;
     this.switchWeapon("rifle", true);
 
     for (const t of this.tracers) {
@@ -606,6 +628,34 @@ export class WeaponSystem {
     this.swayY = THREE.MathUtils.clamp(this.swayY + dy * 0.00018, -0.035, 0.035);
   }
 
+  activateSuperBuff(kind, label, duration = 15) {
+    this.superBuff = { kind, label, timer: duration, maxTimer: duration };
+    if (kind === "infinite_ammo") {
+      this.state.rifle.mag = WEAPON_CONFIGS.rifle.magSize;
+      this.state.shotgun.mag = WEAPON_CONFIGS.shotgun.magSize;
+      this.reloading = false;
+      this.reloadTimer = 0;
+    }
+  }
+
+  applyPerk(perkId) {
+    if (perkId in this.perks) {
+      this.perks[perkId] += 1;
+    }
+    if (perkId === "reloadSpeed") {
+      this.addAmmo(60, 14);
+    }
+  }
+
+  refillAmmoOnKill() {
+    if (!this.perks.killRefill || this.config.isMelee) return;
+    const cfg = this.config;
+    const st = this.ammo;
+    const addMag = this.currentId === "shotgun" ? this.perks.killRefill : this.perks.killRefill * 4;
+    st.mag = Math.min(cfg.magSize, st.mag + addMag);
+    st.reserve = Math.min(cfg.maxReserve, st.reserve + addMag);
+  }
+
   startReload() {
     if (this.reloading || this.config.isMelee) return;
     const cfg = this.config;
@@ -613,7 +663,8 @@ export class WeaponSystem {
     if (st.mag >= cfg.magSize || st.reserve <= 0) return;
 
     this.reloading = true;
-    this.reloadTimer = cfg.reloadTime;
+    const speedMul = 1 + this.perks.reloadSpeed * 0.28;
+    this.reloadTimer = cfg.reloadTime / speedMul;
     this.audio.playReload("start");
   }
 
@@ -649,7 +700,13 @@ export class WeaponSystem {
       return true;
     }
 
-    const kicked = zombieManager.kickZombiesInCone(player.position, forward, 2.9, 0.48);
+    const kicked = zombieManager.kickZombiesInCone(
+      player.position,
+      forward,
+      2.9,
+      0.48,
+      this.perks.shockwaveKick || 0
+    );
 
     this.audio.playKick(kicked.length > 0);
     if (kicked.length > 0) {
@@ -661,7 +718,8 @@ export class WeaponSystem {
 
   _tryKnifeSlash(player, zombieManager, worldMeshes, onHitCallback) {
     const cfg = this.config;
-    this.fireCooldown = cfg.fireRate;
+    const furyLvl = this.perks.katanaFury || 0;
+    this.fireCooldown = cfg.fireRate / (1 + furyLvl * 0.2);
     this.slashTimer = 0.26;
     this.slashDir *= -1;
 
@@ -709,7 +767,7 @@ export class WeaponSystem {
           const z = zInfo.zombie;
           const part = zInfo.part || "body";
           const isHead = part === "head";
-          const dmg = Math.round(cfg.damage * (isHead ? cfg.headshotMult : 1));
+          const dmg = Math.round(cfg.damage * (1 + (this.perks.katanaFury || 0) * 0.35) * (isHead ? cfg.headshotMult : 1));
           const dir = this.raycaster.ray.direction.clone();
 
           if (this.isClientMode) {
@@ -751,6 +809,9 @@ export class WeaponSystem {
               false,
               true
             );
+            if (this.superBuff && this.superBuff.kind === "flame_burst" && z.alive) {
+              zombieManager.igniteZombie(z, 4.5, 28);
+            }
 
             const splashColor = isHead ? 0xff1e34 : z.bloodColor || 0x99111b;
             this._spawnParticles(hit.point, splashColor, isHead ? 18 : 11, 1.2);
@@ -760,7 +821,7 @@ export class WeaponSystem {
             if (onHitCallback) {
               onHitCallback({
                 zombie: z,
-                totalDamage: dmg,
+                totalDamage: result.appliedDamage != null ? result.appliedDamage : dmg,
                 isHeadshot: isHead,
                 killed: result.killed,
                 headExploded: result.headExploded,
@@ -808,16 +869,19 @@ export class WeaponSystem {
     }
 
     const st = this.ammo;
+    const isInfinite = this.superBuff && this.superBuff.kind === "infinite_ammo";
+    const isPlasma = this.superBuff && this.superBuff.kind === "plasma_pierce";
+    const isFlame = this.superBuff && this.superBuff.kind === "flame_burst";
 
-    if (st.mag <= 0) {
+    if (!isInfinite && st.mag <= 0) {
       this.fireCooldown = 0.25;
       this.audio.playEmptyClick();
       if (st.reserve > 0) this.startReload();
       return false;
     }
 
-    st.mag -= 1;
-    this.fireCooldown = cfg.fireRate;
+    if (!isInfinite) st.mag -= 1;
+    this.fireCooldown = cfg.fireRate * (isInfinite ? 0.72 : 1.0);
     this.audio.playShot(cfg.id);
 
     // Visual recoil & muzzle flash
@@ -859,38 +923,58 @@ export class WeaponSystem {
       this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
       const hits = this.raycaster.intersectObjects(allTargets, false);
 
-      let endPoint;
-      const hit = hits.find((h) => h.object.visible !== false);
-      if (hit) {
-        endPoint = hit.point;
+      const maxPierce =
+        (cfg.id === "rifle" ? 1 + (this.perks.pierce || 0) * 2 : 1) + (isPlasma ? 4 : 0);
+      const shouldBurn = (cfg.id === "shotgun" && (this.perks.incendiary || 0) > 0) || isFlame;
+      const dmgMult = isPlasma ? 1.48 : isFlame ? 1.22 : 1.0;
+      const hitZombiesThisRay = new Set();
+      let endPoint = null;
+      let zombiesPierced = 0;
+
+      for (let hi = 0; hi < hits.length; hi++) {
+        const hit = hits[hi];
+        if (hit.object.visible === false) continue;
         const zInfo = hit.object.userData;
 
         if (zInfo && zInfo.ambientRat && zInfo.ambientRat.alive) {
           zombieManager.killAmbientRat(zInfo.ambientRat, this.raycaster.ray.direction);
           this._spawnParticles(hit.point, 0x990b15, 7, 0.9);
+          endPoint = hit.point;
+          break;
         } else if (zInfo && zInfo.barrel && zInfo.barrel.alive) {
           this._spawnParticles(hit.point, 0xff9f2e, 10, 1.3);
           anyHit = true;
           if (this.onBarrelHit) {
-            this.onBarrelHit(zInfo.barrel, cfg.damage, hit.point.clone());
+            this.onBarrelHit(zInfo.barrel, Math.round(cfg.damage * dmgMult), hit.point.clone());
           }
+          endPoint = hit.point;
+          break;
         } else if (zInfo && zInfo.supplyCrate && zInfo.supplyCrate.alive) {
           this._spawnParticles(hit.point, 0x9c7444, 9, 1.1);
           anyHit = true;
           if (this.onCrateHit) {
-            this.onCrateHit(zInfo.supplyCrate, cfg.damage, hit.point.clone());
+            this.onCrateHit(zInfo.supplyCrate, Math.round(cfg.damage * dmgMult), hit.point.clone());
           }
+          endPoint = hit.point;
+          break;
         } else if (zInfo && zInfo.destructibleProp && zInfo.destructibleProp.alive) {
           this._spawnParticles(hit.point, zInfo.destructibleProp.sparkColor || 0x9c7444, 9, 1.1);
           anyHit = true;
           if (this.onPropHit) {
-            this.onPropHit(zInfo.destructibleProp, cfg.damage, hit.point.clone());
+            this.onPropHit(zInfo.destructibleProp, Math.round(cfg.damage * dmgMult), hit.point.clone());
           }
+          endPoint = hit.point;
+          break;
         } else if (zInfo && zInfo.zombie) {
           const z = zInfo.zombie;
+          if (hitZombiesThisRay.has(z) || !z.alive) continue;
+          hitZombiesThisRay.add(z);
+          zombiesPierced += 1;
+          endPoint = hit.point;
+
           const part = zInfo.part || "body";
           const isHead = part === "head";
-          const dmg = Math.round(cfg.damage * (isHead ? cfg.headshotMult : 1));
+          const dmg = Math.round(cfg.damage * dmgMult * (isHead ? cfg.headshotMult : 1));
           const dir = this.raycaster.ray.direction.clone();
 
           let result = { killed: false, headExploded: false, severedPart: null, splashKills: [] };
@@ -912,14 +996,19 @@ export class WeaponSystem {
               point: hit.point,
               face: hit.face,
             });
+            if (shouldBurn && z.alive) {
+              const incLvl = this.perks.incendiary || 0;
+              zombieManager.igniteZombie(z, isFlame ? 5.0 : 3.8 + incLvl * 1.1, isFlame ? 32 : 16 + incLvl * 11);
+            }
           }
 
-          const splashColor = isHead ? 0xff1e34 : z.bloodColor || 0x99111b;
+          const splashColor = shouldBurn ? 0xff7b22 : isPlasma ? 0x45f3ff : isHead ? 0xff1e34 : z.bloodColor || 0x99111b;
           this._spawnParticles(hit.point, splashColor, isHead ? 18 : 8, isHead ? 1.45 : 1.0);
 
           anyHit = true;
           if (isHead) anyHeadshot = true;
 
+          const shownDmg = result.appliedDamage != null ? result.appliedDamage : dmg;
           const prev = hitSummary.get(z) || {
             zombie: z,
             totalDamage: 0,
@@ -931,7 +1020,7 @@ export class WeaponSystem {
             hitPoint: hit.point.clone(),
             clientPredicted: this.isClientMode,
           };
-          prev.totalDamage += dmg;
+          prev.totalDamage += shownDmg;
           prev.isHeadshot = prev.isHeadshot || isHead;
           prev.killed = prev.killed || result.killed;
           prev.headExploded = prev.headExploded || result.headExploded;
@@ -940,18 +1029,25 @@ export class WeaponSystem {
             prev.splashKills.push(...result.splashKills);
           }
           hitSummary.set(z, prev);
+
+          if (zombiesPierced >= maxPierce) break;
         } else {
-          this._spawnParticles(hit.point, 0xffcc55, 6, 1.1);
+          this._spawnParticles(hit.point, isPlasma ? 0x45f3ff : 0xffcc55, 6, 1.1);
           this._spawnBulletHole(hit);
+          endPoint = hit.point;
+          break;
         }
-      } else {
+      }
+
+      if (!endPoint) {
         endPoint = this.raycaster.ray.origin
           .clone()
           .addScaledVector(this.raycaster.ray.direction, 55);
       }
 
       if (!firstTracerEnd) firstTracerEnd = endPoint;
-      this._spawnTracer(muzzleWorld, endPoint, cfg.id === "shotgun");
+      const tracerColor = isPlasma ? 0x45f3ff : shouldBurn ? 0xff621a : isInfinite ? 0xffef6b : null;
+      this._spawnTracer(muzzleWorld, endPoint, cfg.id === "shotgun", tracerColor);
     }
 
     if (this.onLocalAction && firstTracerEnd) {
@@ -1064,16 +1160,16 @@ export class WeaponSystem {
     }
   }
 
-  _spawnTracer(start, end, isPellet) {
+  _spawnTracer(start, end, isPellet, colorOverride = null) {
     const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
     const mat = new THREE.LineBasicMaterial({
-      color: isPellet ? 0xffb347 : 0xffe29a,
+      color: colorOverride != null ? colorOverride : isPellet ? 0xffb347 : 0xffe29a,
       transparent: true,
-      opacity: 0.72,
+      opacity: colorOverride != null ? 0.92 : 0.72,
     });
     const line = new THREE.Line(geo, mat);
     this.scene.add(line);
-    this.tracers.push({ line, life: 0.06, maxLife: 0.06 });
+    this.tracers.push({ line, life: 0.065, maxLife: 0.065 });
   }
 
   _getParticleMat(colorHex) {
@@ -1158,6 +1254,12 @@ export class WeaponSystem {
 
   update(dt, player, zombieManager, worldMeshes, onHitCallback) {
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.superBuff) {
+      this.superBuff.timer -= dt;
+      if (this.superBuff.timer <= 0) {
+        this.superBuff = null;
+      }
+    }
     this.kickCooldown = Math.max(0, this.kickCooldown - dt);
 
     // Update 3D Boot Kick animation

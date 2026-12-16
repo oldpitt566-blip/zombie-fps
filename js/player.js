@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircleObstacles, getSupportFloorY } from "./world.js?v=5";
+import { resolveCircleObstacles, getSupportFloorY } from "./world.js?v=7";
 
 export class PlayerController {
   constructor(camera, scene) {
@@ -66,6 +66,7 @@ export class PlayerController {
     this.yaw = 0;
     this.pitch = 0;
     this.grounded = true;
+    this.maxHp = 100;
     this.hp = this.maxHp;
     this.downed = false;
     this.currentEyeHeight = this.eyeHeight;
@@ -126,6 +127,11 @@ export class PlayerController {
 
   heal(amount) {
     this.hp = Math.min(this.maxHp, this.hp + amount);
+  }
+
+  boostMaxHp(amount) {
+    this.maxHp += amount;
+    this.hp = Math.min(this.maxHp, this.hp + amount + 20);
   }
 
   update(dt, obstacles, isAiming) {

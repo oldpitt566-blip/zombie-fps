@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { buildWorld } from "./world.js?v=5";
-import { SoundEngine } from "./audio.js";
-import { PlayerController } from "./player.js?v=5";
-import { WeaponSystem } from "./weapon.js";
-import { ZombieManager } from "./zombies.js?v=6";
-import { HudController } from "./hud.js";
-import { NetworkManager, sanitizeRoomCode } from "./net.js";
-import { RemotePlayerManager } from "./peers.js";
+import { buildWorld } from "./world.js?v=7";
+import { SoundEngine } from "./audio.js?v=7";
+import { PlayerController } from "./player.js?v=7";
+import { WeaponSystem } from "./weapon.js?v=7";
+import { ZombieManager } from "./zombies.js?v=7";
+import { HudController } from "./hud.js?v=7";
+import { NetworkManager, sanitizeRoomCode } from "./net.js?v=7";
+import { RemotePlayerManager } from "./peers.js?v=7";
 
 const canvas = document.getElementById("game-canvas");
 const renderer = new THREE.WebGLRenderer({
@@ -30,6 +30,175 @@ const weapon = new WeaponSystem(camera, scene, audio);
 const zombies = new ZombieManager(scene, world, audio);
 const hud = new HudController();
 const remotePlayers = new RemotePlayerManager(scene, audio);
+
+// Mode selector (Survival vs Extraction)
+let gameMode = "survival";
+const modeButtons = document.querySelectorAll(".m-btn");
+modeButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    gameMode = btn.dataset.mode === "extraction" ? "extraction" : "survival";
+    modeButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === gameMode));
+  });
+});
+
+// Roguelite Perk Catalog (Post-Wave 3-Choice Cards)
+const PERK_CATALOG = [
+  {
+    id: "incendiary",
+    icon: "🔥",
+    name: "燃燒霰彈",
+    desc: "霰彈槍附加烈焰燃燒效果，命中喪屍造成持續燒傷並照亮黑夜！",
+  },
+  {
+    id: "pierce",
+    icon: "⚡",
+    name: "穿甲步槍彈",
+    desc: "步槍子彈可額外貫穿 +2 隻喪屍，一發橫掃整排屍潮！",
+  },
+  {
+    id: "headshotHeal",
+    icon: "🩸",
+    name: "爆頭吸血",
+    desc: "每次爆頭擊殺喪屍立即回復 +14 HP（每層疊加）！",
+  },
+  {
+    id: "killRefill",
+    icon: "🔄",
+    name: "擊殺自動回彈",
+    desc: "擊殺喪屍自動補充彈匣與備彈，火力永不斷線！",
+  },
+  {
+    id: "shockwaveKick",
+    icon: "🥾",
+    name: "飛踢衝擊波",
+    desc: "飛踢附帶擴散衝擊波與超強擊飛，將喪屍踹去撞汽油桶可直接引爆！",
+  },
+  {
+    id: "armorVest",
+    icon: "🛡️",
+    name: "重裝防彈衣",
+    desc: "最大生命值 +30 HP，並立刻回復大量生命值！",
+  },
+  {
+    id: "reloadSpeed",
+    icon: "⚙️",
+    name: "極速換彈＋彈藥箱",
+    desc: "換彈速度 +28%，並立即補充 +60 步槍與 +14 霰彈備彈！",
+  },
+  {
+    id: "katanaFury",
+    icon: "⚔️",
+    name: "武士刀狂斬",
+    desc: "武士刀近戰傷害 +35%、揮砍攻速 +20%，近身割草更爽快！",
+  },
+];
+
+let armorPerkLevel = 0;
+let activePerkChoices = null;
+let onPerkDraftComplete = null;
+let airdropTimer = 26;
+let isBloodMoonActive = false;
+
+// Extraction Mode runtime state
+let extractionPhase = "none"; // "none" | "generators" | "holdout" | "extract"
+let extractionTimer = 60;
+let extractionSpawnTick = 0;
+let extractionBossSpawned = false;
+
+function refreshPerkChips() {
+  const chips = [];
+  for (const p of PERK_CATALOG) {
+    const lvl = p.id === "armorVest" ? armorPerkLevel : weapon.perks[p.id] || 0;
+    if (lvl > 0) chips.push({ icon: p.icon, name: p.name, level: lvl });
+  }
+  hud.updateActivePerks(chips);
+}
+
+function selectPerkChoice(perk) {
+  if (!perk || state !== "perkDraft") return;
+  if (perk.id === "armorVest") {
+    armorPerkLevel += 1;
+    player.boostMaxHp(30);
+  } else {
+    weapon.applyPerk(perk.id);
+  }
+  audio.playPickup();
+  hud.flashPickup();
+  hud.pushFeed(`✨ 裝備強化卡：${perk.icon} ${perk.name}`, "pickup");
+  refreshPerkChips();
+  hud.hidePerkDraft();
+
+  const cb = onPerkDraftComplete;
+  activePerkChoices = null;
+  onPerkDraftComplete = null;
+  state = "playing";
+  if (cb) cb();
+  canvas.requestPointerLock();
+}
+
+function openPerkDraft(title, onComplete) {
+  state = "perkDraft";
+  zombies.pauseWaveAdvance = true;
+  weapon.isTriggerHeld = false;
+  weapon.isAiming = false;
+  holdingReviveKey = false;
+  resetMovementKeys();
+
+  const pool = [...PERK_CATALOG];
+  const picked = [];
+  for (let i = 0; i < 3 && pool.length > 0; i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const item = pool.splice(idx, 1)[0];
+    picked.push({
+      ...item,
+      level: item.id === "armorVest" ? armorPerkLevel : weapon.perks[item.id] || 0,
+    });
+  }
+  activePerkChoices = picked;
+  onPerkDraftComplete = onComplete;
+  hud.showPerkDraft(title, picked, selectPerkChoice);
+  if (document.pointerLockElement === canvas) {
+    document.exitPointerLock();
+  }
+}
+
+function setBloodMoonState(active) {
+  isBloodMoonActive = !!active;
+  world.setBloodMoon(isBloodMoonActive);
+  zombies.setBlackoutMode(isBloodMoonActive);
+  hud.setBloodMoonBadge(isBloodMoonActive);
+  if (isBloodMoonActive) {
+    if (!player.flashlightOn) player.toggleFlashlight();
+    hud.showBanner("🌑 血月停電夜降臨！", 3.0);
+    hud.pushFeed("🌑 火把全數熄滅！依靠手電筒與黑暗中發光的喪屍雙眼求生！", "headshot");
+  }
+}
+
+function resetRunEventsAndMode() {
+  armorPerkLevel = 0;
+  activePerkChoices = null;
+  onPerkDraftComplete = null;
+  airdropTimer = 24;
+  extractionPhase = "none";
+  extractionTimer = 60;
+  extractionSpawnTick = 0;
+  extractionBossSpawned = false;
+  setBloodMoonState(false);
+  world.clearAirdrops();
+  world.clearExtraction();
+  hud.hidePerkDraft();
+  hud.updateBossBar(null);
+  hud.updateSuperBuff(null);
+  hud.setExtractionObjective(null);
+  refreshPerkChips();
+
+  if (gameMode === "extraction") {
+    extractionPhase = "generators";
+    world.setupExtraction();
+    zombies.pauseWaveAdvance = true;
+    hud.setExtractionObjective("⚡ 前往 3 個角落長按 [E] 啟動發電機 (0 / 3)");
+  }
+}
 
 // Graphics Quality presets (Low / Medium / High)
 const qualityButtons = document.querySelectorAll(".q-btn");
@@ -714,6 +883,7 @@ function startHostCoopMatch() {
   player.reset(0);
   weapon.reset();
   zombies.reset();
+  resetRunEventsAndMode();
   world.respawnBarrels();
   world.respawnDestructibleProps();
   world.resetSupplyCrates(7);
@@ -721,14 +891,22 @@ function startHostCoopMatch() {
   net.matchStarted = true;
 
   const squadCount = 1 + net.clients.size;
-  zombies.startWave(
-    1,
-    (w) => {
-      hud.showBanner(`WAVE ${w}`);
-      hud.pushFeed(`合作生存開始！第 ${w} 波來襲！`, "pickup");
-    },
-    squadCount
-  );
+  if (gameMode === "extraction") {
+    zombies.wave = 1;
+    zombies.toSpawn = 8;
+    zombies.spawnTimer = 1.0;
+    hud.showBanner("🚁 撤離行動開始", 2.8);
+    hud.pushFeed("撤離模式：前往 3 個角落長按 [E] 啟動發電機！", "pickup");
+  } else {
+    zombies.startWave(
+      1,
+      (w) => {
+        hud.showBanner(`WAVE ${w}`);
+        hud.pushFeed(`合作生存開始！第 ${w} 波來襲！`, "pickup");
+      },
+      squadCount
+    );
+  }
 
   const playersPayload = buildHostPlayersPayload();
   net.broadcast({
@@ -766,15 +944,24 @@ function startSoloMatch() {
   player.reset(0);
   weapon.reset();
   zombies.reset();
+  resetRunEventsAndMode();
   world.respawnBarrels();
   world.respawnDestructibleProps();
   world.resetSupplyCrates(7);
   hasStartedOnce = true;
 
-  zombies.startWave(1, (w) => {
-    hud.showBanner(`WAVE ${w}`);
-    hud.pushFeed(`第 ${w} 波喪屍逼近中！`);
-  });
+  if (gameMode === "extraction") {
+    zombies.wave = 1;
+    zombies.toSpawn = 8;
+    zombies.spawnTimer = 1.0;
+    hud.showBanner("🚁 撤離行動開始", 2.8);
+    hud.pushFeed("撤離模式：前往場地 3 個角落長按 [E] 啟動發電機！", "pickup");
+  } else {
+    zombies.startWave(1, (w) => {
+      hud.showBanner(`WAVE ${w}`);
+      hud.pushFeed(`第 ${w} 波喪屍逼近中！`);
+    });
+  }
 }
 
 function lockPointerAndPlay() {
@@ -813,8 +1000,10 @@ hud.returnMenuBtn.addEventListener("click", () => {
 document.addEventListener("pointerlockchange", () => {
   const locked = document.pointerLockElement === canvas;
   if (locked) {
-    state = "playing";
-    hud.showPlaying();
+    if (state !== "perkDraft") {
+      state = "playing";
+      hud.showPlaying();
+    }
   } else if (state === "playing") {
     state = "paused";
     weapon.isTriggerHeld = false;
@@ -870,6 +1059,12 @@ window.addEventListener("wheel", (e) => {
 
 // Keyboard controls
 window.addEventListener("keydown", (e) => {
+  if (state === "perkDraft" && activePerkChoices) {
+    if (e.code === "Digit1" && activePerkChoices[0]) selectPerkChoice(activePerkChoices[0]);
+    else if (e.code === "Digit2" && activePerkChoices[1]) selectPerkChoice(activePerkChoices[1]);
+    else if (e.code === "Digit3" && activePerkChoices[2]) selectPerkChoice(activePerkChoices[2]);
+    return;
+  }
   if (state !== "playing") return;
   switch (e.code) {
     case "KeyW":
@@ -1012,7 +1207,21 @@ function handleShotHit({
     kills += 1;
     const bonus = isHeadshot ? Math.round(zombie.score * 0.5) : 0;
     score += zombie.score + bonus;
-    if (headExploded) {
+
+    // Roguelite Perk Triggers: Headshot Lifesteal & Kill Ammo Refill!
+    if (isHeadshot && weapon.perks.headshotHeal > 0) {
+      const healAmt = 14 * weapon.perks.headshotHeal;
+      player.heal(healAmt);
+      hud.flashPickup();
+    }
+    if (weapon.perks.killRefill > 0) {
+      weapon.refillAmmoOnKill();
+    }
+
+    if (zombie.isBoss) {
+      hud.showBanner("🍩 擊敗甜甜圈暴食巨屍 BOSS！", 3.2);
+      hud.pushFeed(`🏆 終結 ${zombie.label}！(+${zombie.score + bonus})`, "pickup");
+    } else if (headExploded) {
       headshots += 1;
       hud.pushFeed(`爆頭碎裂 ${zombie.label} (+${zombie.score + bonus})`, "headshot");
     } else if (isHeadshot) {
@@ -1034,7 +1243,7 @@ function handleShotHit({
   }
 }
 
-function triggerGameOver(scoreboard = null) {
+function triggerGameOver(scoreboard = null, isVictory = false) {
   state = "gameover";
   weapon.isTriggerHeld = false;
   weapon.isAiming = false;
@@ -1042,6 +1251,7 @@ function triggerGameOver(scoreboard = null) {
   resetMovementKeys();
   hud.setDownedBanner(false);
   hud.updateRevivePrompt(null, 0);
+  hud.hidePerkDraft();
   if (document.pointerLockElement === canvas) {
     document.exitPointerLock();
   }
@@ -1053,7 +1263,8 @@ function triggerGameOver(scoreboard = null) {
       score,
     },
     scoreboard,
-    net.isClient
+    net.isClient,
+    isVictory
   );
 }
 
@@ -1092,10 +1303,12 @@ function animate() {
 
     remotePlayers.update(dt);
 
-    // Co-op Revive interaction (hold [E] near downed teammate)
+    // Co-op Revive OR Extraction Generator interaction (hold [E])
+    let promptShown = false;
     if (net.isMultiplayer && isPlaying && !player.downed) {
       const downedFriend = remotePlayers.findNearestDowned(player.position, 2.7);
       if (downedFriend) {
+        promptShown = true;
         if (holdingReviveKey) {
           if (net.isHost) {
             for (const c of net.clients.values()) {
@@ -1115,11 +1328,132 @@ function animate() {
         } else {
           hud.updateRevivePrompt(downedFriend.name, 0);
         }
-      } else {
-        hud.updateRevivePrompt(null, 0);
       }
-    } else {
+    }
+
+    // Extraction Mode: Hold [E] near offline Field Generators -> Signal Flare -> 60s Holdout -> Enter Green LZ!
+    if (!promptShown && gameMode === "extraction" && isPlaying && !player.downed && !net.isClient) {
+      if (extractionPhase === "generators") {
+        let nearGen = null;
+        for (const gen of world.generators) {
+          if (gen.active) continue;
+          const d = Math.hypot(player.position.x - gen.position.x, player.position.z - gen.position.z);
+          if (d < 3.1) {
+            nearGen = gen;
+            break;
+          }
+        }
+        if (nearGen) {
+          promptShown = true;
+          if (holdingReviveKey) {
+            nearGen.progress = Math.min(1, nearGen.progress + dt / 2.8);
+            hud.updateActionPrompt(`⚡ 啟動 ${nearGen.label} 中...`, nearGen.progress);
+            if (nearGen.progress >= 1) {
+              world.setGeneratorActive(nearGen);
+              audio.playWaveHorn();
+              const onlineCount = world.generators.filter((g) => g.active).length;
+              score += 300;
+              hud.pushFeed(`⚡ ${nearGen.label} 已啟動！(${onlineCount}/3) +300 分`, "pickup");
+              world.spawnAirdrop();
+              hud.pushFeed("🪂 軍用空投補給已投放至戰場！", "pickup");
+
+              if (onlineCount >= world.generators.length) {
+                extractionPhase = "holdout";
+                extractionTimer = 60;
+                extractionBossSpawned = false;
+                world.launchSignalFlare(player.position);
+                hud.showBanner("🚨 信號彈升空！撐過最後 60 秒！", 3.5);
+                hud.pushFeed("🚨 撤離直升機抵達倒數 60 秒！巨大屍潮與甜甜圈 Boss 來襲！", "headshot");
+                openPerkDraft("⚡ 發電機全數啟動！選擇最終強化卡", () => {
+                  zombies.pauseWaveAdvance = true;
+                  zombies.wave = 3;
+                  zombies.toSpawn = 24;
+                  const boss = zombies.spawnBossNow(player.position, 1);
+                  if (boss) hud.showBanner("🍩 甜甜圈暴食巨屍 BOSS 擋路！", 3.0);
+                  extractionBossSpawned = true;
+                });
+              } else {
+                hud.setExtractionObjective(`⚡ 前往角落長按 [E] 啟動發電機 (${onlineCount} / 3)`);
+                openPerkDraft(`⚡ 發電機 (${onlineCount}/3) 啟動！三選一強化卡`, () => {
+                  zombies.pauseWaveAdvance = true;
+                  zombies.wave = onlineCount + 1;
+                  zombies.toSpawn += 10;
+                });
+              }
+            }
+          } else {
+            hud.updateActionPrompt(`長按 [E] 啟動 ${nearGen.label}`, nearGen.progress);
+          }
+        }
+      }
+    }
+    if (!promptShown) {
       hud.updateRevivePrompt(null, 0);
+    }
+
+    // Military Supply Airdrops (spawn periodically + collect when walking up to landed crate!)
+    if (!net.isClient && isPlaying) {
+      airdropTimer -= dt;
+      if (airdropTimer <= 0 && world.airdrops.length < 1) {
+        airdropTimer = 32 + Math.random() * 14;
+        const drop = world.spawnAirdrop();
+        hud.pushFeed(`🪂 軍用空投降落中！趕快衝去搶奪：${drop.buff.label}`, "pickup");
+      }
+      for (let i = world.airdrops.length - 1; i >= 0; i--) {
+        const drop = world.airdrops[i];
+        if (!drop.landed || player.downed) continue;
+        const d = Math.hypot(player.position.x - drop.position.x, player.position.z - drop.position.z);
+        if (d < 2.2) {
+          weapon.activateSuperBuff(drop.buff.kind, drop.buff.label, 15);
+          weapon.addAmmo(45, 10);
+          player.heal(25);
+          audio.playPickup();
+          hud.flashPickup();
+          hud.showBanner(`🪂 獲得空投：${drop.buff.label}`, 2.5);
+          hud.pushFeed(`⚡ 搶奪軍用空投！啟動 ${drop.buff.label} ＋ 彈藥與醫療補給！`, "pickup");
+          world.removeAirdrop(drop);
+        }
+      }
+    }
+
+    // Extraction Mode continuous trickle, 60s Final Holdout countdown, and Helipad Victory check!
+    if (gameMode === "extraction" && isPlaying && !net.isClient) {
+      if (extractionPhase === "generators") {
+        extractionSpawnTick -= dt;
+        if (extractionSpawnTick <= 0) {
+          extractionSpawnTick = 3.5;
+          if (zombies.getAliveCount() < 11) zombies.toSpawn += 3;
+        }
+      } else if (extractionPhase === "holdout") {
+        extractionTimer = Math.max(0, extractionTimer - dt);
+        hud.setExtractionObjective(`🚨 信號彈升空！撐過最後屍潮：${Math.ceil(extractionTimer)} 秒`);
+        // Trigger Blood Moon Blackout at 30s left for ultimate climax!
+        if (extractionTimer <= 30 && !isBloodMoonActive) {
+          setBloodMoonState(true);
+        }
+        extractionSpawnTick -= dt;
+        if (extractionSpawnTick <= 0) {
+          extractionSpawnTick = 2.6;
+          if (zombies.getAliveCount() < 16) zombies.toSpawn += 4;
+        }
+        if (extractionTimer <= 0) {
+          extractionPhase = "extract";
+          world.setExtractionZoneActive(true);
+          audio.playWaveHorn();
+          hud.showBanner("🚁 撤離區開啟！衝入中央綠色區域！", 3.4);
+          hud.setExtractionObjective("🚁 撤離點已就緒！立刻進入中央綠色發光區逃出生天！");
+        }
+      } else if (extractionPhase === "extract") {
+        const extZone = world.getExtractionZone();
+        if (extZone && extZone.active && !player.downed) {
+          const d = Math.hypot(player.position.x - extZone.position.x, player.position.z - extZone.position.z);
+          if (d < extZone.radius) {
+            score += 2000;
+            setBloodMoonState(false);
+            triggerGameOver(net.isHost ? buildHostPlayersPayload() : null, true);
+          }
+        }
+      }
     }
 
     hud.setDownedBanner(net.isMultiplayer && player.downed && isPlaying);
@@ -1169,10 +1503,11 @@ function animate() {
         weapon,
         camera,
         {
-          onPlayerHit: (dmg) => {
+          onPlayerHit: (dmg, reason = null) => {
             if (player.downed) return;
             audio.playPlayerHurt();
             hud.flashDamage();
+            if (reason) hud.pushFeed(`⚠️ ${reason} (-${dmg} HP)`, "headshot");
             const dead = player.takeDamage(dmg);
             if (dead) {
               if (net.isHost && net.clients.size > 0) {
@@ -1185,6 +1520,31 @@ function animate() {
                 triggerGameOver();
               }
             }
+          },
+          onBurnKill: (z, splashKills) => {
+            kills += 1;
+            score += z.score;
+            hud.pushFeed(`🔥 烈焰燒死 ${z.label} (+${z.score})`, "blast");
+            for (const sk of splashKills || []) {
+              kills += 1;
+              score += sk.score;
+            }
+          },
+          onKickedZombieHitBarrel: (barrel) => {
+            world.detonateBarrel(barrel, (b) => {
+              hud.pushFeed("🥾🔥 飛踢喪屍撞爆汽油桶！！", "blast");
+              handleBarrelExplode(b, null);
+            });
+          },
+          onBossSpawn: (boss) => {
+            audio.playWaveHorn();
+            hud.showBanner("🍩 甜甜圈暴食巨屍 BOSS 登場！", 3.4);
+            hud.pushFeed(`⚠️ ${boss.label} 降臨！血量超厚，請瞄準【頭部弱點】集中火力！`, "headshot");
+          },
+          onBossAction: (kind) => {
+            if (kind === "donut") hud.pushFeed("🍩 BOSS 投擲巨型粉紅甜甜圈！小心閃避！", "headshot");
+            else if (kind === "slam") hud.pushFeed("💥 BOSS 震地衝擊波！快按 [Space] 跳躍躲避！", "blast");
+            else if (kind === "charge") hud.pushFeed("⚡ BOSS 暴走衝鋒來襲！", "headshot");
           },
           onRemotePlayerHit: (targetId, dmg) => {
             if (net.isHost) {
@@ -1217,11 +1577,39 @@ function animate() {
               }
               net.broadcast({ t: "wave", kind: "clear", wave: clearedWave, bonus: waveBonus });
             }
+
+            // Survival Mode: Show Post-Wave Roguelite 3-Choice Perk Draft!
+            if (gameMode === "survival" && !net.isClient) {
+              const nextWaveNum = clearedWave + 1;
+              openPerkDraft(`第 ${clearedWave} 波清除！三選一戰術強化卡`, () => {
+                zombies.pauseWaveAdvance = false;
+                const triggerBloodMoon = nextWaveNum === 2 || (nextWaveNum >= 4 && nextWaveNum % 3 === 1);
+                setBloodMoonState(triggerBloodMoon);
+                zombies.startWave(
+                  nextWaveNum,
+                  (w, hasBoss) => {
+                    world.respawnBarrels();
+                    world.respawnDestructibleProps();
+                    hud.showBanner(hasBoss ? `WAVE ${w} · 🍩 BOSS 來襲！` : `WAVE ${w}`, 2.6);
+                    hud.pushFeed(
+                      hasBoss
+                        ? `第 ${w} 波來襲！巨型甜甜圈 BOSS 登場（弱點：頭部）！`
+                        : `第 ${w} 波喪屍來襲！（汽油桶已重新補充）`
+                    );
+                    if (net.isHost) {
+                      net.broadcast({ t: "zEvent", kind: "barrelRespawn" });
+                      net.broadcast({ t: "wave", kind: "start", wave: w });
+                    }
+                  },
+                  squadCount
+                );
+              });
+            }
           },
-          onWaveBanner: (nextWave) => {
+          onWaveBanner: (nextWave, hasBoss) => {
             world.respawnBarrels();
             world.respawnDestructibleProps();
-            hud.showBanner(`WAVE ${nextWave}`, 2.4);
+            hud.showBanner(hasBoss ? `WAVE ${nextWave} · 🍩 BOSS 來襲！` : `WAVE ${nextWave}`, 2.4);
             hud.pushFeed(`第 ${nextWave} 波喪屍來襲！（汽油桶已重新補充）`);
             if (net.isHost) {
               net.broadcast({ t: "zEvent", kind: "barrelRespawn" });
@@ -1265,6 +1653,10 @@ function animate() {
         }
       }
     }
+
+    // Update Boss HP bar & Airdrop Super Buff bar
+    hud.updateBossBar(zombies.getActiveBoss());
+    hud.updateSuperBuff(weapon.superBuff);
 
     // Update Squad HUD panel & dynamic suspense BGM tension (~5Hz)
     squadHudTimer += dt;

@@ -48,6 +48,31 @@
       </div>
     </div>
 
+    <!-- Dedicated Top Boss HP Bar -->
+    <div id="boss-hp-wrap" class="hidden">
+      <div class="boss-hp-head">
+        <span id="boss-name">🍩 甜甜圈暴食巨屍 BOSS</span>
+        <span class="boss-weakpoint">🎯 弱點：頭部暴擊</span>
+        <span id="boss-hp-num">1500 / 1500</span>
+      </div>
+      <div class="boss-hp-track">
+        <div id="boss-hp-fill"></div>
+      </div>
+    </div>
+
+    <!-- Active Event, Airdrop Buff & Extraction Objective Stack -->
+    <div id="event-hud-stack">
+      <div id="blood-moon-badge" class="event-pill blood hidden">🌑 血月停電夜 · 火把全熄 · 注意黑暗中發光的雙眼</div>
+      <div id="super-buff-badge" class="event-pill buff hidden">
+        <span id="super-buff-text">⚡ 超載強化</span>
+        <div class="buff-track"><div id="super-buff-bar"></div></div>
+      </div>
+      <div id="extraction-hud" class="event-pill extract hidden">
+        <span id="extraction-obj-text">⚡ 啟動場地發電機 (0 / 3)</span>
+      </div>
+      <div id="active-perks-bar"></div>
+    </div>
+
     <!-- Center Announcements -->
     <div id="wave-banner" class="hidden">WAVE 1</div>
     <div id="kill-feed"></div>
@@ -164,6 +189,14 @@
       </div>
 
       <div class="quality-row">
+        <span class="quality-label">遊戲模式選擇：</span>
+        <div class="quality-btns" id="mode-btns">
+          <button type="button" class="m-btn active" data-mode="survival">🔥 無限生存（每 3 波 Boss）</button>
+          <button type="button" class="m-btn" data-mode="extraction">🚁 撤離通關（3 發電機 → 60s 撤離）</button>
+        </div>
+      </div>
+
+      <div class="quality-row">
         <span class="quality-label">效能 / 畫質設定：</span>
         <div class="quality-btns">
           <button type="button" class="q-btn" data-quality="low">低（最順暢）</button>
@@ -177,10 +210,20 @@
     </div>
   </div>
 
-  <!-- Game Over Screen -->
+  <!-- Post-Wave Roguelite 3-Choice Perk Draft Overlay -->
+  <div id="perk-overlay" class="overlay hidden">
+    <div class="perk-modal">
+      <div class="eyebrow">ROGUELITE UPGRADE · 三選一強化卡</div>
+      <h2 id="perk-title" class="perk-heading">選擇一項戰術強化</h2>
+      <p class="perk-sub">點擊卡片或按鍵盤 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 立即裝備並繼續戰鬥</p>
+      <div id="perk-cards" class="perk-cards"></div>
+    </div>
+  </div>
+
+  <!-- Game Over / Extraction Victory Screen -->
   <div id="gameover-overlay" class="overlay hidden">
     <div class="menu-card gameover-card">
-      <div class="eyebrow danger">SIGNAL LOST</div>
+      <div id="gameover-eyebrow" class="eyebrow danger">SIGNAL LOST</div>
       <h1 id="gameover-title" class="game-title">你陣亡了</h1>
       <div class="summary-grid">
         <div class="sum-item">
@@ -208,6 +251,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=6"></script>
+  <script type="module" src="./js/main.js?v=7"></script>
 </body>
 </html>

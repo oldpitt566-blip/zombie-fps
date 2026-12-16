@@ -19,8 +19,26 @@ export class HudController {
     this.reviveBar = document.getElementById("revive-bar");
     this.downedBanner = document.getElementById("downed-banner");
     this.squadScoreboard = document.getElementById("squad-scoreboard");
+    this.gameoverEyebrow = document.getElementById("gameover-eyebrow");
     this.gameoverTitle = document.getElementById("gameover-title");
     this.returnMenuBtn = document.getElementById("return-menu-btn");
+
+    this.bossHpWrap = document.getElementById("boss-hp-wrap");
+    this.bossNameEl = document.getElementById("boss-name");
+    this.bossHpNumEl = document.getElementById("boss-hp-num");
+    this.bossHpFillEl = document.getElementById("boss-hp-fill");
+
+    this.bloodMoonBadge = document.getElementById("blood-moon-badge");
+    this.superBuffBadge = document.getElementById("super-buff-badge");
+    this.superBuffText = document.getElementById("super-buff-text");
+    this.superBuffBar = document.getElementById("super-buff-bar");
+    this.extractionHud = document.getElementById("extraction-hud");
+    this.extractionObjText = document.getElementById("extraction-obj-text");
+    this.activePerksBar = document.getElementById("active-perks-bar");
+
+    this.perkOverlay = document.getElementById("perk-overlay");
+    this.perkTitle = document.getElementById("perk-title");
+    this.perkCards = document.getElementById("perk-cards");
 
     this.crosshair = document.getElementById("crosshair");
     this.hitmarker = document.getElementById("hitmarker");
@@ -62,6 +80,93 @@ export class HudController {
     this.hudEl.classList.remove("hidden");
     this.menuOverlay.classList.add("hidden");
     this.gameoverOverlay.classList.add("hidden");
+    if (this.perkOverlay) this.perkOverlay.classList.add("hidden");
+  }
+
+  showPerkDraft(title, choices, onSelect) {
+    if (!this.perkOverlay || !this.perkCards) return;
+    this.perkTitle.textContent = title || "選擇一項戰術強化";
+    this.perkCards.innerHTML = "";
+    choices.forEach((perk, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "perk-card";
+      btn.innerHTML = `
+        <span class="perk-hotkey">[${idx + 1}]</span>
+        <span class="perk-lvl">${perk.level > 0 ? `Lv.${perk.level} → ${perk.level + 1}` : "NEW"}</span>
+        <div class="perk-icon">${perk.icon}</div>
+        <div class="perk-name">${this._esc(perk.name)}</div>
+        <div class="perk-desc">${this._esc(perk.desc)}</div>
+      `;
+      btn.addEventListener("click", () => onSelect(perk));
+      this.perkCards.appendChild(btn);
+    });
+    this.perkOverlay.classList.remove("hidden");
+  }
+
+  hidePerkDraft() {
+    if (this.perkOverlay) this.perkOverlay.classList.add("hidden");
+  }
+
+  updateBossBar(boss) {
+    if (!this.bossHpWrap) return;
+    if (!boss) {
+      this.bossHpWrap.classList.add("hidden");
+      return;
+    }
+    this.bossHpWrap.classList.remove("hidden");
+    this.bossNameEl.textContent = `🍩 ${boss.name}`;
+    this.bossHpNumEl.textContent = `${boss.hp} / ${boss.maxHp}`;
+    const pct = Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100));
+    this.bossHpFillEl.style.width = `${pct.toFixed(1)}%`;
+  }
+
+  setBloodMoonBadge(active) {
+    if (this.bloodMoonBadge) this.bloodMoonBadge.classList.toggle("hidden", !active);
+  }
+
+  updateSuperBuff(buff) {
+    if (!this.superBuffBadge) return;
+    if (!buff || buff.timer <= 0) {
+      this.superBuffBadge.classList.add("hidden");
+      return;
+    }
+    this.superBuffBadge.classList.remove("hidden");
+    this.superBuffText.textContent = `⚡ ${buff.label} · ${buff.timer.toFixed(1)}s`;
+    const pct = Math.max(0, Math.min(100, (buff.timer / Math.max(0.1, buff.maxTimer)) * 100));
+    this.superBuffBar.style.width = `${pct.toFixed(1)}%`;
+  }
+
+  setExtractionObjective(text) {
+    if (!this.extractionHud) return;
+    if (!text) {
+      this.extractionHud.classList.add("hidden");
+      return;
+    }
+    this.extractionHud.classList.remove("hidden");
+    this.extractionObjText.textContent = text;
+  }
+
+  updateActivePerks(perkChips) {
+    if (!this.activePerksBar) return;
+    if (!perkChips || perkChips.length === 0) {
+      this.activePerksBar.innerHTML = "";
+      return;
+    }
+    this.activePerksBar.innerHTML = perkChips
+      .map((c) => `<span class="perk-chip">${c.icon} ${this._esc(c.name)} Lv.${c.level}</span>`)
+      .join("");
+  }
+
+  updateActionPrompt(label, progress) {
+    if (!this.revivePrompt) return;
+    if (!label) {
+      this.revivePrompt.classList.add("hidden");
+      return;
+    }
+    this.revivePrompt.classList.remove("hidden");
+    this.reviveText.textContent = label;
+    this.reviveBar.style.width = `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%`;
   }
 
   showMenu(isPaused = false, isMultiplayer = false) {
@@ -74,17 +179,23 @@ export class HudController {
       : "支援單人與 2～4 人 P2P 合作生存。與隊友並肩守住火把防線，斷肢、爆頭、飛踢擊退喪屍潮！";
   }
 
-  showGameOver(stats, scoreboard = null, isClient = false) {
+  showGameOver(stats, scoreboard = null, isClient = false, isVictory = false) {
     this.hudEl.classList.add("hidden");
     this.menuOverlay.classList.add("hidden");
+    if (this.perkOverlay) this.perkOverlay.classList.add("hidden");
     this.gameoverOverlay.classList.remove("hidden");
     this.finalWave.textContent = String(stats.wave);
     this.finalKills.textContent = String(stats.kills);
     this.finalHeadshots.textContent = String(stats.headshots);
     this.finalScore.textContent = String(stats.score);
 
+    if (this.gameoverEyebrow) {
+      this.gameoverEyebrow.textContent = isVictory ? "EXTRACTION COMPLETE" : "SIGNAL LOST";
+      this.gameoverEyebrow.className = isVictory ? "eyebrow victory" : "eyebrow danger";
+    }
+
     if (scoreboard && scoreboard.length > 1) {
-      this.gameoverTitle.textContent = "全隊陣亡";
+      this.gameoverTitle.textContent = isVictory ? "🚁 全隊成功撤離！" : "全隊陣亡";
       this.squadScoreboard.classList.remove("hidden");
       const sorted = [...scoreboard].sort((a, b) => (b.score || 0) - (a.score || 0));
       this.squadScoreboard.innerHTML = sorted
@@ -102,10 +213,10 @@ export class HudController {
         this.restartBtn.disabled = false;
       }
     } else {
-      this.gameoverTitle.textContent = "你陣亡了";
+      this.gameoverTitle.textContent = isVictory ? "🚁 成功撤離封鎖區！" : "你陣亡了";
       this.squadScoreboard.classList.add("hidden");
-      this.returnMenuBtn.classList.add("hidden");
-      this.restartBtn.textContent = "重新部署";
+      this.returnMenuBtn.classList.remove("hidden");
+      this.restartBtn.textContent = isVictory ? "再來一局" : "重新部署";
       this.restartBtn.disabled = false;
     }
   }
@@ -290,10 +401,10 @@ export class HudController {
       if (this.bannerTimer <= 0) this.waveBanner.classList.add("hidden");
     }
 
-    this._drawRadar(elapsed, player, zombieManager, remotePeers);
+    this._drawRadar(elapsed, player, zombieManager, remotePeers, zombieManager.world);
   }
 
-  _drawRadar(elapsed, player, zombieManager, remotePeers = []) {
+  _drawRadar(elapsed, player, zombieManager, remotePeers = [], world = null) {
     const ctx = this.radarCtx;
     const w = this.radarCanvas.width;
     const h = this.radarCanvas.height;
@@ -354,7 +465,60 @@ export class HudController {
       ctx.fillRect(px - 2.5, py - 2.5, 5, 5);
     }
 
-    // Draw zombies (red/orange/green dots)
+    // Draw Military Supply Airdrops (flashing gold beacon!)
+    if (world && world.airdrops) {
+      for (const drop of world.airdrops) {
+        const dx = drop.position.x - player.position.x;
+        const dz = drop.position.z - player.position.z;
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        const dist = Math.hypot(rx, rz);
+        const clamped = Math.min(dist, range - 1);
+        const sc = dist > 0.001 ? clamped / dist : 1;
+        const px = cx + ((rx * sc) / range) * maxR;
+        const py = cy + ((rz * sc) / range) * maxR;
+        ctx.fillStyle = Math.sin(elapsed * 9) > 0 ? "#ffd166" : "#ff4b5c";
+        ctx.fillRect(px - 4, py - 4, 8, 8);
+      }
+    }
+
+    // Draw Extraction Generators & Active Helipad LZ (clamped so player always sees direction!)
+    if (world && world.generators) {
+      for (const gen of world.generators) {
+        const dx = gen.position.x - player.position.x;
+        const dz = gen.position.z - player.position.z;
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        const dist = Math.hypot(rx, rz);
+        const clamped = Math.min(dist, range - 1.2);
+        const sc = dist > 0.001 ? clamped / dist : 1;
+        const px = cx + ((rx * sc) / range) * maxR;
+        const py = cy + ((rz * sc) / range) * maxR;
+        ctx.fillStyle = gen.active ? "#3ddc84" : Math.sin(elapsed * 7) > 0 ? "#ff3b52" : "#ff9f1c";
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const extZone = world && world.getExtractionZone ? world.getExtractionZone() : null;
+    if (extZone && extZone.active) {
+      const dx = extZone.position.x - player.position.x;
+      const dz = extZone.position.z - player.position.z;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      const dist = Math.hypot(rx, rz);
+      const clamped = Math.min(dist, range - 1.5);
+      const sc = dist > 0.001 ? clamped / dist : 1;
+      const px = cx + ((rx * sc) / range) * maxR;
+      const py = cy + ((rz * sc) / range) * maxR;
+      ctx.strokeStyle = "#3ddc84";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(px, py, 7 + Math.sin(elapsed * 6) * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Draw zombies (Boss = large hot-pink pulsing marker!)
     for (const z of zombieManager.zombies) {
       if (!z.alive) continue;
       const dx = z.position.x - player.position.x;
@@ -362,14 +526,21 @@ export class HudController {
       const rx = dx * cosY - dz * sinY;
       const rz = dx * sinY + dz * cosY;
       const dist = Math.hypot(rx, rz);
-      if (dist > range) continue;
+      if (dist > range && !z.isBoss) continue;
 
-      const px = cx + (rx / range) * maxR;
-      const py = cy + (rz / range) * maxR;
-      ctx.fillStyle =
-        z.type === "brute" ? "#ff9f1c" : z.type === "bloater" ? "#62f556" : "#ff4252";
+      const clamped = z.isBoss ? Math.min(dist, range - 1.2) : dist;
+      const sc = dist > 0.001 ? clamped / dist : 1;
+      const px = cx + ((rx * sc) / range) * maxR;
+      const py = cy + ((rz * sc) / range) * maxR;
+      ctx.fillStyle = z.isBoss
+        ? "#ff4da6"
+        : z.type === "brute"
+          ? "#ff9f1c"
+          : z.type === "bloater"
+            ? "#62f556"
+            : "#ff4252";
       ctx.beginPath();
-      ctx.arc(px, py, z.type === "brute" ? 4.4 : z.type === "bloater" ? 3.8 : 3.0, 0, Math.PI * 2);
+      ctx.arc(px, py, z.isBoss ? 6.0 : z.type === "brute" ? 4.4 : z.type === "bloater" ? 3.8 : 3.0, 0, Math.PI * 2);
       ctx.fill();
     }
 

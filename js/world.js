@@ -1646,6 +1646,7 @@ export function buildWorld(scene) {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
 
+    let coalsMesh = null;
     let flameY = 2.65;
     if (isBrazier) {
       const barrel = new THREE.Mesh(barrelGeo, ironMat);
@@ -1653,9 +1654,9 @@ export function buildWorld(scene) {
       group.add(barrel);
       shootableMeshes.push(barrel);
 
-      const coals = new THREE.Mesh(barrelCoalGeo, coalMat);
-      coals.position.y = 1.14;
-      group.add(coals);
+      coalsMesh = new THREE.Mesh(barrelCoalGeo, coalMat);
+      coalsMesh.position.y = 1.14;
+      group.add(coalsMesh);
 
       flameY = 1.32;
       obstacles.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.5, maxZ: z + 0.5, maxY: 1.2 });
@@ -1672,9 +1673,9 @@ export function buildWorld(scene) {
       cup.position.y = 2.45;
       group.add(cup);
 
-      const coals = new THREE.Mesh(standCoalGeo, coalMat);
-      coals.position.y = 2.58;
-      group.add(coals);
+      coalsMesh = new THREE.Mesh(standCoalGeo, coalMat);
+      coalsMesh.position.y = 2.58;
+      group.add(coalsMesh);
 
       obstacles.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, maxY: 2.6 });
     }
@@ -1710,6 +1711,8 @@ export function buildWorld(scene) {
 
     torches.push({
       flameGroup,
+      floorGlow,
+      coals: coalsMesh,
       baseScale: flameScale,
       outer,
       mid,
@@ -1815,6 +1818,308 @@ export function buildWorld(scene) {
     new THREE.Vector3(-14, 0, 28), new THREE.Vector3(14, 0, -28),
   ];
 
+  // ============================================================================
+  // F) BLOOD MOON BLACKOUT NIGHT, MILITARY AIRDROPS & EXTRACTION MODE PROPS
+  // ============================================================================
+  let isBloodMoon = false;
+
+  function setBloodMoon(active) {
+    isBloodMoon = !!active;
+    if (isBloodMoon) {
+      scene.background.setHex(0x0a0103);
+      scene.fog.color.setHex(0x140205);
+      scene.fog.density = 0.068;
+      hemi.color.setHex(0x551218);
+      hemi.groundColor.setHex(0x0c0406);
+      hemi.intensity = 0.18;
+      moon.color.setHex(0xa81620);
+      moon.intensity = 0.24;
+      moonDisk.material.color.setHex(0xff222b);
+      moonDisk.scale.setScalar(1.75);
+      emberPoints.visible = false;
+      for (const t of torches) {
+        t.flameGroup.visible = false;
+        if (t.floorGlow) t.floorGlow.visible = false;
+        if (t.coals) t.coals.visible = false;
+      }
+      for (const sl of strategicLights) sl.light.intensity = 0;
+      for (const item of flickeringLights) {
+        item.bulb.visible = false;
+        item.pool.visible = false;
+      }
+    } else {
+      scene.background.setHex(0x06080d);
+      scene.fog.color.setHex(0x070a10);
+      scene.fog.density = 0.04;
+      hemi.color.setHex(0x52678f);
+      hemi.groundColor.setHex(0x1b171c);
+      hemi.intensity = 0.62;
+      moon.color.setHex(0x88a4d4);
+      moon.intensity = 0.5;
+      moonDisk.material.color.setHex(0xb9cce8);
+      moonDisk.scale.setScalar(1.0);
+      emberPoints.visible = true;
+      for (const t of torches) {
+        t.flameGroup.visible = true;
+        if (t.floorGlow) t.floorGlow.visible = true;
+        if (t.coals) t.coals.visible = true;
+      }
+      for (const item of flickeringLights) {
+        item.bulb.visible = true;
+        item.pool.visible = true;
+      }
+    }
+  }
+
+  // Military Supply Airdrops (Parachute crate + crimson smoke flare column -> 15s super buff!)
+  const airdrops = [];
+  let nextAirdropId = 1;
+  const airdropCrateGeo = new THREE.BoxGeometry(1.15, 0.85, 0.95);
+  const airdropCrateMat = new THREE.MeshStandardMaterial({ color: 0x3b4d32, roughness: 0.65, metalness: 0.25 });
+  const airdropBandMat = new THREE.MeshStandardMaterial({ color: 0xf5b942, roughness: 0.4, metalness: 0.5 });
+  const airdropChuteGeo = new THREE.SphereGeometry(1.9, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  const airdropChuteMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c0, roughness: 0.9, side: THREE.DoubleSide });
+  const airdropBeamGeo = new THREE.CylinderGeometry(0.18, 0.52, 22, 10, 1, true);
+  const airdropRingGeo = new THREE.RingGeometry(1.05, 1.48, 20);
+
+  const AIRDROP_BUFFS = [
+    { kind: "infinite_ammo", label: "無限子彈超載 (15秒)", color: 0xffd166 },
+    { kind: "plasma_pierce", label: "高能電漿貫穿彈 (15秒)", color: 0x45f3ff },
+    { kind: "flame_burst", label: "烈焰噴射焚燒 (15秒)", color: 0xff6b2b },
+  ];
+
+  function spawnAirdrop(forcedKind = null) {
+    const spot = pickFreeCrateSpot();
+    const buff = forcedKind
+      ? AIRDROP_BUFFS.find((b) => b.kind === forcedKind) || AIRDROP_BUFFS[0]
+      : AIRDROP_BUFFS[Math.floor(Math.random() * AIRDROP_BUFFS.length)];
+
+    const group = new THREE.Group();
+    group.position.set(spot.x, 24, spot.z);
+
+    const crate = new THREE.Mesh(airdropCrateGeo, airdropCrateMat);
+    crate.position.y = 0.44;
+    group.add(crate);
+
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.19, 0.16, 0.99), airdropBandMat);
+    band.position.y = 0.44;
+    group.add(band);
+
+    const chute = new THREE.Group();
+    const canopy = new THREE.Mesh(airdropChuteGeo, airdropChuteMat);
+    canopy.position.y = 2.6;
+    chute.add(canopy);
+    group.add(chute);
+
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xff3b52,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beam = new THREE.Mesh(airdropBeamGeo, beamMat);
+    beam.position.set(spot.x, 11, spot.z);
+    scene.add(beam);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: buff.color,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(airdropRingGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(spot.x, 0.05, spot.z);
+    scene.add(ring);
+
+    scene.add(group);
+    const drop = {
+      id: nextAirdropId++,
+      buff,
+      group,
+      chute,
+      beam,
+      ring,
+      position: new THREE.Vector3(spot.x, 24, spot.z),
+      landed: false,
+      life: 48,
+      phase: Math.random() * Math.PI * 2,
+    };
+    airdrops.push(drop);
+    return drop;
+  }
+
+  function removeAirdrop(drop) {
+    const idx = airdrops.indexOf(drop);
+    if (idx >= 0) airdrops.splice(idx, 1);
+    scene.remove(drop.group);
+    scene.remove(drop.beam);
+    scene.remove(drop.ring);
+    drop.beam.material.dispose();
+    drop.ring.material.dispose();
+  }
+
+  function clearAirdrops() {
+    while (airdrops.length > 0) removeAirdrop(airdrops[0]);
+  }
+
+  // Extraction Mode Props: 3 Field Generators + Signal Flare + Green Helipad LZ!
+  const generators = [];
+  const signalFlares = [];
+  let extractionZone = null;
+
+  const genBodyGeo = new THREE.BoxGeometry(1.55, 1.15, 0.95);
+  const genBodyMat = new THREE.MeshStandardMaterial({ color: 0xc9961e, roughness: 0.6, metalness: 0.35 });
+  const genDarkMat = new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.55, metalness: 0.7 });
+  const genWheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.14, 10);
+  const genBeamGeo = new THREE.CylinderGeometry(0.14, 0.36, 18, 8, 1, true);
+
+  function clearExtraction() {
+    for (const g of generators) {
+      scene.remove(g.group);
+      g.beam.material.dispose();
+      g.lamp.material.dispose();
+    }
+    generators.length = 0;
+    for (const fl of signalFlares) {
+      scene.remove(fl.mesh);
+      fl.mesh.material.dispose();
+    }
+    signalFlares.length = 0;
+    if (extractionZone) {
+      scene.remove(extractionZone.group);
+      extractionZone.ring.material.dispose();
+      extractionZone.beam.material.dispose();
+      extractionZone = null;
+    }
+  }
+
+  function setupExtraction() {
+    clearExtraction();
+    const spots = [
+      { label: "A 區發電機", x: -21.5, z: -20.5 },
+      { label: "B 區發電機", x: 21.5, z: -20.5 },
+      { label: "C 區發電機", x: 0.0, z: 22.5 },
+    ];
+    spots.forEach((cfg, idx) => {
+      const group = new THREE.Group();
+      group.position.set(cfg.x, 0, cfg.z);
+
+      const body = new THREE.Mesh(genBodyGeo, genBodyMat);
+      body.position.y = 0.62;
+      group.add(body);
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.18, 1.06), genDarkMat);
+      frame.position.y = 0.09;
+      group.add(frame);
+
+      const wheel = new THREE.Mesh(genWheelGeo, genDarkMat);
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(0.45, 0.72, 0.52);
+      group.add(wheel);
+
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xff2b38, fog: false });
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampMat);
+      lamp.position.set(0, 1.42, 0);
+      group.add(lamp);
+
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xff2b38,
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const beam = new THREE.Mesh(genBeamGeo, beamMat);
+      beam.position.y = 9.0;
+      group.add(beam);
+
+      scene.add(group);
+      generators.push({
+        id: idx + 1,
+        label: cfg.label,
+        position: new THREE.Vector3(cfg.x, 0, cfg.z),
+        group,
+        wheel,
+        lamp,
+        beam,
+        progress: 0,
+        active: false,
+      });
+    });
+
+    // Helipad Extraction LZ at center [0, 0] (hidden until 60s holdout ends!)
+    const lzGroup = new THREE.Group();
+    lzGroup.position.set(0, 0, 0);
+    lzGroup.visible = false;
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x3ddc84,
+      transparent: true,
+      opacity: 0.75,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.8, 28), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    lzGroup.add(ring);
+
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0x3ddc84,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 26, 20, 1, true), beamMat);
+    beam.position.y = 13;
+    lzGroup.add(beam);
+
+    scene.add(lzGroup);
+    extractionZone = {
+      group: lzGroup,
+      ring,
+      beam,
+      position: new THREE.Vector3(0, 0, 0),
+      radius: 3.85,
+      active: false,
+    };
+  }
+
+  function setGeneratorActive(gen) {
+    if (!gen || gen.active) return;
+    gen.active = true;
+    gen.progress = 1;
+    gen.lamp.material.color.setHex(0x3ddc84);
+    gen.beam.material.color.setHex(0x3ddc84);
+    gen.beam.material.opacity = 0.16;
+  }
+
+  function launchSignalFlare(origin) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xff3b52,
+      fog: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), mat);
+    mesh.position.set(origin.x, 1.5, origin.z);
+    scene.add(mesh);
+    signalFlares.push({ mesh, vy: 18.5, life: 6.5 });
+  }
+
+  function setExtractionZoneActive(active) {
+    if (!extractionZone) return;
+    extractionZone.active = !!active;
+    extractionZone.group.visible = !!active;
+  }
+
   function update(dt, elapsed) {
     // Animate beacons
     for (const item of flickeringLights) {
@@ -1825,10 +2130,12 @@ export function buildWorld(scene) {
       }
     }
 
-    // Flicker the 5 strategic warm lights
-    for (const sl of strategicLights) {
-      const f = 0.9 + 0.07 * Math.sin(elapsed * 11 + sl.phase) + 0.03 * Math.sin(elapsed * 19 + sl.phase);
-      sl.light.intensity = sl.baseIntensity * f;
+    // Flicker the 5 strategic warm lights (kept OFF during Blood Moon Blackout!)
+    if (!isBloodMoon) {
+      for (const sl of strategicLights) {
+        const f = 0.9 + 0.07 * Math.sin(elapsed * 11 + sl.phase) + 0.03 * Math.sin(elapsed * 19 + sl.phase);
+        sl.light.intensity = sl.baseIntensity * f;
+      }
     }
 
     // Animate 3D torch flames
@@ -1966,6 +2273,60 @@ export function buildWorld(scene) {
       }
     }
 
+    // Update descending Military Supply Airdrops
+    for (let i = airdrops.length - 1; i >= 0; i--) {
+      const d = airdrops[i];
+      if (!d.landed) {
+        d.position.y -= 4.4 * dt;
+        d.group.rotation.z = Math.sin(elapsed * 2.4 + d.phase) * 0.14;
+        if (d.position.y <= 0) {
+          d.position.y = 0;
+          d.landed = true;
+          d.group.rotation.z = 0;
+          d.chute.visible = false;
+        }
+        d.group.position.copy(d.position);
+      } else {
+        d.life -= dt;
+        d.group.rotation.y += dt * 0.55;
+        if (d.life <= 0) {
+          removeAirdrop(d);
+          continue;
+        }
+      }
+      d.beam.material.opacity = 0.22 + 0.16 * Math.sin(elapsed * 5 + d.phase);
+      const rScale = 1 + 0.14 * Math.sin(elapsed * 4 + d.phase);
+      d.ring.scale.setScalar(rScale);
+    }
+
+    // Animate Extraction Generators, Signal Flares & Helipad LZ
+    for (let i = 0; i < generators.length; i++) {
+      const g = generators[i];
+      if (g.active) {
+        g.wheel.rotation.y += dt * 11;
+      } else {
+        const blink = 0.5 + 0.5 * Math.sin(elapsed * 5 + i);
+        g.beam.material.opacity = 0.18 + 0.22 * blink;
+      }
+    }
+    for (let i = signalFlares.length - 1; i >= 0; i--) {
+      const fl = signalFlares[i];
+      fl.life -= dt;
+      fl.vy = Math.max(0.8, fl.vy - 4.2 * dt);
+      fl.mesh.position.y += fl.vy * dt;
+      const sc = 1 + Math.sin(elapsed * 24) * 0.3;
+      fl.mesh.scale.setScalar(sc);
+      if (fl.life <= 0) {
+        scene.remove(fl.mesh);
+        fl.mesh.material.dispose();
+        signalFlares.splice(i, 1);
+      }
+    }
+    if (extractionZone && extractionZone.active) {
+      extractionZone.ring.rotation.z += dt * 1.4;
+      extractionZone.beam.material.opacity = 0.16 + 0.12 * Math.sin(elapsed * 4);
+    }
+
     // Gentle dust drift
     const posAttr = dustParticles.geometry.attributes.position;
     for (let i = 0; i < particleCount; i++) {
@@ -1994,9 +2355,22 @@ export function buildWorld(scene) {
     explosiveBarrels,
     supplyCrates,
     destructibleProps,
+    airdrops,
+    generators,
+    getExtractionZone: () => extractionZone,
     damageBarrel,
+    detonateBarrel,
     detonateBarrelById,
     respawnBarrels,
+    setBloodMoon,
+    spawnAirdrop,
+    removeAirdrop,
+    clearAirdrops,
+    setupExtraction,
+    clearExtraction,
+    setGeneratorActive,
+    launchSignalFlare,
+    setExtractionZoneActive,
     spawnSupplyCrate,
     damageSupplyCrate,
     breakSupplyCrateById,
