@@ -58,6 +58,9 @@ export class HudController {
     this.slot1 = document.getElementById("slot-1");
     this.slot2 = document.getElementById("slot-2");
     this.slot3 = document.getElementById("slot-3");
+    this.slot4 = document.getElementById("slot-4");
+    this.slot5 = document.getElementById("slot-5");
+    this.slot6 = document.getElementById("slot-6");
     this.ammoMag = document.getElementById("ammo-mag");
     this.ammoReserve = document.getElementById("ammo-reserve");
 
@@ -362,7 +365,7 @@ export class HudController {
     this.hpText.textContent = String(Math.ceil(player.hp));
     this.staminaBar.style.width = `${Math.max(0, Math.min(100, player.stamina))}%`;
 
-    this.flashlightStatus.textContent = player.flashlightOn ? "🔦 ON [F]" : "🔦 OFF [F]";
+    this.flashlightStatus.textContent = player.flashlightOn ? "🔦 ON [F/T]" : "🔦 OFF [F/T]";
     this.flashlightStatus.classList.toggle("on", player.flashlightOn);
 
     // Low HP pulsing vignette
@@ -373,14 +376,28 @@ export class HudController {
       this.lowHpOverlay.style.opacity = "0";
     }
 
-    // Weapon & ammo
-    this.slot1.classList.toggle("active", weapon.currentId === "rifle");
-    this.slot2.classList.toggle("active", weapon.currentId === "shotgun");
-    if (this.slot3) this.slot3.classList.toggle("active", weapon.currentId === "knife");
+    // 6-Slot Weapon Bar (starting Pistol + Katana; Rifle/Shotgun/Bat/Chicken unlock via [F] pickup!)
+    const slotPairs = [
+      [this.slot1, "pistol"],
+      [this.slot2, "knife"],
+      [this.slot3, "rifle"],
+      [this.slot4, "shotgun"],
+      [this.slot5, "bat"],
+      [this.slot6, "chicken"],
+    ];
+    for (const [el, id] of slotPairs) {
+      if (!el) continue;
+      el.classList.toggle("active", weapon.currentId === id);
+      el.classList.toggle("locked", !(weapon.unlocked && weapon.unlocked.has(id)));
+    }
 
-    if (weapon.config.isMelee) {
+    if (weapon.config.isEggLauncher) {
+      this.ammoMag.textContent = "🥚";
+      this.ammoReserve.textContent = "生蛋無限";
+      this.ammoMag.classList.remove("low");
+    } else if (weapon.config.isMelee) {
       this.ammoMag.textContent = "∞";
-      this.ammoReserve.textContent = "近戰";
+      this.ammoReserve.textContent = weapon.config.neckInstantKill ? "砍脖子秒殺" : "重擊擊飛";
       this.ammoMag.classList.remove("low");
     } else {
       this.ammoMag.textContent = String(weapon.ammo.mag);
@@ -476,6 +493,44 @@ export class HudController {
     // Rotate world coordinates relative to player yaw so UP is player forward
     const cosY = Math.cos(player.yaw);
     const sinY = Math.sin(player.yaw);
+
+    // Draw Ground Weapons (cyan/gold diamonds) & Roaming Chickens (bright orange dots!)
+    if (world && world.groundWeapons) {
+      for (const gw of world.groundWeapons) {
+        if (!gw.alive) continue;
+        const dx = gw.position.x - player.position.x;
+        const dz = gw.position.z - player.position.z;
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        if (Math.hypot(rx, rz) > range) continue;
+        const px = cx + (rx / range) * maxR;
+        const py = cy + (rz / range) * maxR;
+        ctx.fillStyle = gw.kind === "rifle" ? "#45f3ff" : gw.kind === "shotgun" ? "#ff9f2e" : "#ffe066";
+        ctx.beginPath();
+        ctx.moveTo(px, py - 4);
+        ctx.lineTo(px + 4, py);
+        ctx.lineTo(px, py + 4);
+        ctx.lineTo(px - 4, py);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    if (world && world.roamingChickens) {
+      for (const chk of world.roamingChickens) {
+        if (!chk.alive) continue;
+        const dx = chk.position.x - player.position.x;
+        const dz = chk.position.z - player.position.z;
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        if (Math.hypot(rx, rz) > range) continue;
+        const px = cx + (rx / range) * maxR;
+        const py = cy + (rz / range) * maxR;
+        ctx.fillStyle = "#ffae34";
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     // Draw pickups (green/amber)
     for (const p of zombieManager.pickups) {

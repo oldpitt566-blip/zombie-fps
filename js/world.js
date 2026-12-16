@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 export const ARENA_HALF = 34;
+export const OFFICE_Z_MIN = -84;
 
 function normalizeGlbToHeight(sceneRoot, targetHeight) {
   sceneRoot.updateMatrixWorld(true);
@@ -341,14 +342,728 @@ export function buildWorld(scene) {
     return mesh;
   }
 
-  // Perimeter walls
+  // Perimeter walls (North wall at z = -34 opens via 3 wide doorways into the Super-Large Abandoned Office Wing!)
   const wallH = 5.5;
   const wallT = 1.6;
   const span = ARENA_HALF * 2 + wallT;
-  addBox(0, wallH / 2, -ARENA_HALF, span, wallH, wallT, wallMat, true);
+  // Split North wall at z = -34 into 4 piers -> 3 wide open entrances (X=-18, X=0 main lobby, X=+18)!
+  addBox(-28.5, wallH / 2, -ARENA_HALF, 11.0, wallH, wallT, wallMat, true);
+  addBox(-9.5,  wallH / 2, -ARENA_HALF, 10.0, wallH, wallT, wallMat, true);
+  addBox(9.5,   wallH / 2, -ARENA_HALF, 10.0, wallH, wallT, wallMat, true);
+  addBox(28.5,  wallH / 2, -ARENA_HALF, 11.0, wallH, wallT, wallMat, true);
+  // Overhead lintel beams across the 3 office entrances
+  addBox(-18, 4.75, -ARENA_HALF, 9.0, 1.5, wallT, wallMat, false);
+  addBox(0,   4.75, -ARENA_HALF, 10.0, 1.5, wallT, wallMat, false);
+  addBox(18,  4.75, -ARENA_HALF, 9.0, 1.5, wallT, wallMat, false);
+
   addBox(0, wallH / 2, ARENA_HALF, span, wallH, wallT, wallMat, true);
   addBox(-ARENA_HALF, wallH / 2, 0, wallT, wallH, span, wallMat, true);
   addBox(ARENA_HALF, wallH / 2, 0, wallT, wallH, span, wallMat, true);
+
+  // =========================================================================
+  // SUPER-LARGE ABANDONED CORPORATE OFFICE COMPLEX (Z = -34 .. -84, 68m x 50m!)
+  // Features: 4 Glass-Wall Conference Rooms, 16 Cubicle Workstations, Reception,
+  // Photocopiers, Filing Cabinets, Whiteboards & TONS of Office Desks/Chairs/Stationery!
+  // =========================================================================
+  function createOfficeFloorTexture() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    // Worn stained corporate grey-teal carpet tiles
+    ctx.fillStyle = "#2b3038";
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 64) {
+      for (let x = 0; x < 512; x += 64) {
+        const alt = ((x / 64) + (y / 64)) % 2 === 0;
+        ctx.fillStyle = alt ? "#2d333c" : "#262b33";
+        ctx.fillRect(x, y, 63, 63);
+        ctx.strokeStyle = "rgba(12, 15, 19, 0.55)";
+        ctx.strokeRect(x + 0.5, y + 0.5, 63, 63);
+      }
+    }
+    // Dirt scuffs & abandoned water stains
+    for (let i = 0; i < 36; i++) {
+      const gx = Math.random() * 512;
+      const gy = Math.random() * 512;
+      const r = 14 + Math.random() * 44;
+      const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
+      g.addColorStop(0, "rgba(18, 16, 14, 0.45)");
+      g.addColorStop(1, "rgba(18, 16, 14, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(gx, gy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(16, 12);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function createOfficeSignTexture(title, subtitle, bgHex = "#101824", fgHex = "#6ee7ff") {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = fgHex;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, 500, 116);
+    ctx.fillStyle = fgHex;
+    ctx.font = "900 32px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(title, 256, 48);
+    ctx.fillStyle = "#d8e4f0";
+    ctx.font = "700 22px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
+    ctx.fillText(subtitle, 256, 94);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function createWhiteboardTexture(roomLabel) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#e6e8e2";
+    ctx.fillRect(0, 0, 512, 256);
+    // Marker scribbles: charts, arrows & urgent evacuation notes!
+    ctx.strokeStyle = "#224488";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(24, 34, 150, 88);
+    ctx.beginPath();
+    ctx.moveTo(40, 108); ctx.lineTo(75, 84); ctx.lineTo(115, 92); ctx.lineTo(158, 52);
+    ctx.stroke();
+    ctx.fillStyle = "#1f2a38";
+    ctx.font = "bold 24px 'Microsoft JhengHei', sans-serif";
+    ctx.fillText(roomLabel, 200, 58);
+    ctx.fillStyle = "#a81818";
+    ctx.font = "900 32px 'Microsoft JhengHei', sans-serif";
+    ctx.fillText("緊急撤離!! EVACUATE", 196, 118);
+    ctx.strokeStyle = "#9c1414";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(210, 145); ctx.lineTo(440, 215);
+    ctx.moveTo(440, 145); ctx.lineTo(210, 215);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(40, 34, 28, 0.14)";
+    ctx.fillRect(0, 0, 512, 256);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  const officeFloorMat = new THREE.MeshStandardMaterial({
+    map: createOfficeFloorTexture(),
+    roughness: 0.92,
+    metalness: 0.04,
+  });
+  const officeFloor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_HALF * 2, 50), officeFloorMat);
+  officeFloor.rotation.x = -Math.PI / 2;
+  officeFloor.position.set(0, 0.012, -59);
+  officeFloor.receiveShadow = true;
+  scene.add(officeFloor);
+  shootableMeshes.push(officeFloor);
+
+  const officeDrywallMat = new THREE.MeshStandardMaterial({ color: 0x767c82, roughness: 0.88, metalness: 0.05 });
+  const officeTrimMat = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.6, metalness: 0.55 });
+  const officeCeilingMat = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.92, side: THREE.DoubleSide });
+  const officeGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x7aa4b8,
+    transparent: true,
+    opacity: 0.28,
+    roughness: 0.16,
+    metalness: 0.35,
+  });
+  const cubicleFabricMat = new THREE.MeshStandardMaterial({ color: 0x455866, roughness: 0.94 });
+  const cubicleFabric2Mat = new THREE.MeshStandardMaterial({ color: 0x565a5e, roughness: 0.94 });
+  const officeDeskTopMat = new THREE.MeshStandardMaterial({ color: 0x8a6d4b, roughness: 0.72 });
+  const boardTableMat = new THREE.MeshStandardMaterial({ color: 0x3e2418, roughness: 0.45, metalness: 0.1 });
+  const cabinetMat = new THREE.MeshStandardMaterial({ color: 0x5c646c, roughness: 0.58, metalness: 0.45 });
+  const printerMat = new THREE.MeshStandardMaterial({ color: 0xc2c6cc, roughness: 0.65, metalness: 0.15 });
+  const swivelMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.8 });
+  const monitorFrameMat = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.45, metalness: 0.5 });
+  const screenGlowMat = new THREE.MeshBasicMaterial({ color: 0x3a92b8 });
+  const screenDeadMat = new THREE.MeshStandardMaterial({ color: 0x10161c, roughness: 0.2, metalness: 0.6 });
+  const sheetWhiteMat = new THREE.MeshStandardMaterial({ color: 0xd8d5c8, roughness: 0.95 });
+  const stickyYellowMat = new THREE.MeshStandardMaterial({ color: 0xf4d35e, roughness: 0.85 });
+  const binderRedMat = new THREE.MeshStandardMaterial({ color: 0x9e2a2b, roughness: 0.78 });
+  const binderBlueMat = new THREE.MeshStandardMaterial({ color: 0x274c77, roughness: 0.78 });
+  const binderGreenMat = new THREE.MeshStandardMaterial({ color: 0x2f6b48, roughness: 0.78 });
+  const mugMat = new THREE.MeshStandardMaterial({ color: 0xd9cbb8, roughness: 0.35 });
+  const penRedMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.4 });
+  const penBlueMat = new THREE.MeshStandardMaterial({ color: 0x2a6fdb, roughness: 0.4 });
+  const waterJugMat = new THREE.MeshStandardMaterial({ color: 0x5ec6e8, transparent: true, opacity: 0.65, roughness: 0.15 });
+  const plantLeafMat = new THREE.MeshStandardMaterial({ color: 0x3a522e, roughness: 0.88 });
+  const plantPotMat = new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.86 });
+
+  // Office Exterior Perimeter Walls (West, East, Back North wall at Z = -84) + Suspended Ceiling!
+  const officeDepth = 50;
+  const officeCenterZ = -59;
+  addBox(-ARENA_HALF, wallH / 2, officeCenterZ, wallT, wallH, officeDepth + wallT, wallMat, true);
+  addBox(ARENA_HALF,  wallH / 2, officeCenterZ, wallT, wallH, officeDepth + wallT, wallMat, true);
+  addBox(0, wallH / 2, OFFICE_Z_MIN, span, wallH, wallT, wallMat, true);
+
+  const officeCeiling = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_HALF * 2, officeDepth), officeCeilingMat);
+  officeCeiling.rotation.x = Math.PI / 2;
+  officeCeiling.position.set(0, 4.75, officeCenterZ);
+  scene.add(officeCeiling);
+
+  // Main Office Entrance Neon Sign facing the Yard at Z = -33.1!
+  const hqSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.2, 1.75),
+    new THREE.MeshBasicMaterial({
+      map: createOfficeSignTexture("CORP HQ · 廢棄超大型辦公室", "CONFERENCE ROOMS · CUBICLES · SECTOR B"),
+      fog: false,
+    })
+  );
+  hqSign.position.set(0, 4.65, -ARENA_HALF + 0.86);
+  scene.add(hqSign);
+
+  // Flickering Office Fluorescent Ceiling Panels (visual strips + only 2 real PointLights for 60 FPS!)
+  const officeFluorescents = [];
+  const fluorGeo = new THREE.BoxGeometry(2.8, 0.08, 0.52);
+  const fluorCoords = [
+    [-22, -46], [0, -44], [22, -46],
+    [-22, -60], [-8, -56], [8, -56], [22, -60],
+    [-22, -74], [-6, -72], [6, -72], [22, -74],
+  ];
+  for (const [fx, fz] of fluorCoords) {
+    const fMat = new THREE.MeshBasicMaterial({ color: 0xc8ebff });
+    const panel = new THREE.Mesh(fluorGeo, fMat);
+    const dangling = Math.random() < 0.38;
+    panel.position.set(fx, dangling ? 4.35 : 4.68, fz);
+    if (dangling) {
+      panel.rotation.z = (Math.random() < 0.5 ? -1 : 1) * (0.18 + Math.random() * 0.24);
+      panel.rotation.x = (Math.random() - 0.5) * 0.22;
+    }
+    scene.add(panel);
+    officeFluorescents.push({
+      mesh: panel,
+      mat: fMat,
+      flicker: dangling || Math.random() < 0.5,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  const officePointLights = [
+    { x: -12, y: 4.1, z: -56, color: 0xc2e6ff, intensity: 48, distance: 34 },
+    { x: 12,  y: 4.1, z: -70, color: 0xc2e6ff, intensity: 48, distance: 34 },
+  ].map((cfg) => {
+    const l = new THREE.PointLight(cfg.color, cfg.intensity, cfg.distance, 1.35);
+    l.position.set(cfg.x, cfg.y, cfg.z);
+    scene.add(l);
+    return { light: l, baseIntensity: cfg.intensity, phase: Math.random() * Math.PI * 2 };
+  });
+
+  // Shared office furniture & stationery geometries (zero redundant allocations!)
+  const oDeskTopGeo = new THREE.BoxGeometry(1.65, 0.07, 0.85);
+  const oDeskLegGeo = new THREE.BoxGeometry(0.06, 0.74, 0.78);
+  const oDrawerGeo = new THREE.BoxGeometry(0.42, 0.68, 0.72);
+  const oMonScreenGeo = new THREE.BoxGeometry(0.56, 0.34, 0.035);
+  const oMonStandGeo = new THREE.BoxGeometry(0.07, 0.16, 0.06);
+  const oMonBaseGeo = new THREE.BoxGeometry(0.22, 0.02, 0.16);
+  const oKeybGeo = new THREE.BoxGeometry(0.42, 0.022, 0.15);
+  const oMouseGeo = new THREE.BoxGeometry(0.065, 0.024, 0.105);
+  const oStackGeo = new THREE.BoxGeometry(0.22, 0.07, 0.30);
+  const oSheetGeo = new THREE.BoxGeometry(0.22, 0.008, 0.30);
+  const oBinderGeo = new THREE.BoxGeometry(0.06, 0.28, 0.24);
+  const oCupGeo = new THREE.CylinderGeometry(0.038, 0.034, 0.095, 8);
+  const oPenGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.15, 5);
+  const oStaplerGeo = new THREE.BoxGeometry(0.14, 0.045, 0.04);
+  const oStickyGeo = new THREE.BoxGeometry(0.085, 0.018, 0.085);
+  const oLampBaseGeo = new THREE.CylinderGeometry(0.07, 0.08, 0.025, 8);
+  const oLampArmGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.32, 6);
+  const oLampHeadGeo = new THREE.ConeGeometry(0.085, 0.12, 8);
+  const oPhoneGeo = new THREE.BoxGeometry(0.18, 0.065, 0.20);
+  const oSwivelBaseGeo = new THREE.CylinderGeometry(0.26, 0.28, 0.05, 6);
+  const oSwivelPostGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.42, 6);
+  const oSwivelSeatGeo = new THREE.BoxGeometry(0.48, 0.08, 0.48);
+  const oSwivelBackGeo = new THREE.BoxGeometry(0.46, 0.52, 0.07);
+  const oCabinetGeo = new THREE.BoxGeometry(0.56, 1.38, 0.64);
+  const oPrinterGeo = new THREE.BoxGeometry(0.95, 1.05, 0.78);
+  const oCoolerBaseGeo = new THREE.BoxGeometry(0.42, 0.98, 0.42);
+  const oCoolerJugGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.44, 10);
+
+  function addOfficeSwivelChair(x, z, rotY = 0, tipped = false) {
+    const g = new THREE.Group();
+    g.position.set(x, tipped ? 0.28 : 0, z);
+    g.rotation.y = rotY;
+    if (tipped) {
+      g.rotation.x = Math.PI / 2 - 0.14;
+      g.rotation.z = 0.28;
+    }
+    const base = new THREE.Mesh(oSwivelBaseGeo, officeTrimMat);
+    base.position.y = 0.04;
+    const post = new THREE.Mesh(oSwivelPostGeo, officeTrimMat);
+    post.position.y = 0.25;
+    const seat = new THREE.Mesh(oSwivelSeatGeo, swivelMat);
+    seat.position.y = 0.47;
+    const back = new THREE.Mesh(oSwivelBackGeo, swivelMat);
+    back.position.set(0, 0.76, -0.22);
+    g.add(base, post, seat, back);
+    scene.add(g);
+  }
+
+  function addStationeryClutter(parent, yTop, seedIdx = 0) {
+    // 1) Widescreen Monitor + Stand (often knocked sideways or lying face-down!)
+    const monX = -0.05 + ((seedIdx % 3) - 1) * 0.16;
+    const monToppled = seedIdx % 3 === 1;
+    const screen = new THREE.Mesh(oMonScreenGeo, monitorFrameMat);
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.51, 0.29),
+      seedIdx % 4 === 0 ? screenGlowMat : screenDeadMat
+    );
+    if (monToppled) {
+      screen.position.set(monX, yTop + 0.04, -0.14);
+      screen.rotation.set(Math.PI / 2 - 0.12, (seedIdx % 5 - 2) * 0.35, 0.15);
+      panel.visible = false;
+    } else {
+      const mYaw = ((seedIdx * 37) % 10 - 5) * 0.08;
+      screen.position.set(monX, yTop + 0.30, -0.22);
+      screen.rotation.y = mYaw;
+      panel.position.set(monX, yTop + 0.30, -0.201);
+      panel.rotation.y = mYaw;
+      const stand = new THREE.Mesh(oMonStandGeo, monitorFrameMat);
+      stand.position.set(monX, yTop + 0.09, -0.24);
+      const base = new THREE.Mesh(oMonBaseGeo, monitorFrameMat);
+      base.position.set(monX, yTop + 0.012, -0.22);
+      parent.add(stand, base);
+    }
+    parent.add(screen, panel);
+
+    // 2) Crooked Keyboard & Knocked-askew Mouse
+    const kb = new THREE.Mesh(oKeybGeo, monitorFrameMat);
+    kb.position.set(monX + ((seedIdx % 3) - 1) * 0.08, yTop + 0.015, 0.08);
+    kb.rotation.y = ((seedIdx % 7) - 3) * 0.18;
+    const ms = new THREE.Mesh(oMouseGeo, monitorFrameMat);
+    ms.position.set(monX + 0.32, yTop + 0.015, 0.12 + ((seedIdx % 3) - 1) * 0.08);
+    ms.rotation.y = ((seedIdx % 5) - 2) * 0.4;
+    parent.add(kb, ms);
+
+    // 3) Messy Paper Stacks + Scattered Sticky Notes + Crooked Stapler
+    const stack = new THREE.Mesh(oStackGeo, sheetWhiteMat);
+    stack.position.set(-0.52, yTop + 0.036, 0.04);
+    stack.rotation.y = 0.45 * (seedIdx % 5);
+    const looseDeskSheet = new THREE.Mesh(oSheetGeo, sheetWhiteMat);
+    looseDeskSheet.position.set(-0.22, yTop + 0.006, 0.22);
+    looseDeskSheet.rotation.y = 0.72 * seedIdx;
+    const sticky = new THREE.Mesh(oStickyGeo, stickyYellowMat);
+    sticky.position.set(-0.42, yTop + 0.01, 0.28);
+    sticky.rotation.y = -0.65;
+    const stapler = new THREE.Mesh(oStaplerGeo, binderRedMat);
+    stapler.position.set(-0.28, yTop + 0.024, 0.18);
+    stapler.rotation.set(seedIdx % 2 === 0 ? 0 : 0.9, 0.85 * seedIdx, 0);
+    parent.add(stack, looseDeskSheet, sticky, stapler);
+
+    // 4) Tipped Pen Cup with Spilled Red/Blue Pens + Overturned Coffee Mug!
+    const cupTipped = seedIdx % 2 === 1;
+    const penCup = new THREE.Mesh(oCupGeo, officeTrimMat);
+    penCup.position.set(0.46, yTop + (cupTipped ? 0.036 : 0.048), -0.16);
+    if (cupTipped) {
+      penCup.rotation.z = Math.PI / 2;
+      penCup.rotation.y = seedIdx * 0.7;
+    }
+    const p1 = new THREE.Mesh(oPenGeo, penRedMat);
+    p1.position.set(0.36, yTop + (cupTipped ? 0.01 : 0.095), -0.05);
+    p1.rotation.set(cupTipped ? Math.PI / 2 : 0, seedIdx * 0.9, cupTipped ? 0.4 : 0.25);
+    const p2 = new THREE.Mesh(oPenGeo, penBlueMat);
+    p2.position.set(0.52, yTop + (cupTipped ? 0.01 : 0.095), -0.08);
+    p2.rotation.set(cupTipped ? Math.PI / 2 : 0, -seedIdx * 0.6, cupTipped ? -0.3 : -0.22);
+    const mug = new THREE.Mesh(oCupGeo, mugMat);
+    mug.position.set(0.56, yTop + (seedIdx % 3 === 0 ? 0.036 : 0.048), 0.16);
+    if (seedIdx % 3 === 0) {
+      mug.rotation.x = Math.PI / 2;
+      mug.rotation.z = 0.6;
+    }
+    parent.add(penCup, p1, p2, mug);
+
+    // 5) Toppled / Crooked Colorful File Binders + Tilted Desk Lamp / Phone!
+    const binderMats = [binderRedMat, binderBlueMat, binderGreenMat];
+    for (let bi = 0; bi < 3; bi++) {
+      const b = new THREE.Mesh(oBinderGeo, binderMats[(seedIdx + bi) % 3]);
+      if ((seedIdx + bi) % 2 === 0) {
+        b.rotation.set(Math.PI / 2, (seedIdx + bi) * 0.45, 0);
+        b.position.set(-0.62 + bi * 0.14, yTop + 0.035, -0.24 + bi * 0.05);
+      } else {
+        b.position.set(-0.68 + bi * 0.08, yTop + 0.14, -0.26);
+        b.rotation.z = 0.24 * (bi - 1);
+      }
+      parent.add(b);
+    }
+    if (seedIdx % 2 === 0) {
+      const lBase = new THREE.Mesh(oLampBaseGeo, officeTrimMat);
+      lBase.position.set(0.64, yTop + 0.015, -0.22);
+      const lArm = new THREE.Mesh(oLampArmGeo, officeTrimMat);
+      lArm.position.set(0.62, yTop + 0.15, -0.20);
+      lArm.rotation.z = 0.55;
+      const lHead = new THREE.Mesh(oLampHeadGeo, binderBlueMat);
+      lHead.position.set(0.52, yTop + 0.26, -0.18);
+      lHead.rotation.z = 1.05;
+      parent.add(lBase, lArm, lHead);
+    } else {
+      const phone = new THREE.Mesh(oPhoneGeo, monitorFrameMat);
+      phone.position.set(0.62, yTop + 0.035, -0.16);
+      phone.rotation.y = -0.75;
+      parent.add(phone);
+    }
+  }
+
+  function addOfficeDeskWorkstation(x, z, rotY = 0, seedIdx = 0) {
+    // Shoved slightly out of alignment so the office never looks neat or sterile!
+    const jitterRot = (((seedIdx * 17) % 11) - 5) * 0.032;
+    const jx = (((seedIdx * 13) % 7) - 3) * 0.04;
+    const jz = (((seedIdx * 19) % 7) - 3) * 0.04;
+    const g = new THREE.Group();
+    g.position.set(x + jx, 0, z + jz);
+    g.rotation.y = rotY + jitterRot;
+
+    const top = new THREE.Mesh(oDeskTopGeo, officeDeskTopMat);
+    top.position.y = 0.76;
+    const legL = new THREE.Mesh(oDeskLegGeo, officeTrimMat);
+    legL.position.set(-0.78, 0.37, 0);
+    const drawer = new THREE.Mesh(oDrawerGeo, cabinetMat);
+    drawer.position.set(0.58, 0.35, 0);
+    g.add(top, legL, drawer);
+    shootableMeshes.push(top);
+
+    addStationeryClutter(g, 0.795, seedIdx);
+    scene.add(g);
+
+    const rot90 = Math.abs(Math.sin(rotY)) > 0.7;
+    const hx = rot90 ? 0.48 : 0.86;
+    const hz = rot90 ? 0.86 : 0.48;
+    obstacles.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, maxY: 0.86 });
+
+    // ~65% of swivel chairs knocked over or shoved wildly out into aisles!
+    const fwdX = Math.sin(rotY);
+    const fwdZ = Math.cos(rotY);
+    const pushOut = 0.92 + ((seedIdx % 4) * 0.22);
+    addOfficeSwivelChair(
+      x + fwdX * pushOut + ((seedIdx % 5) - 2) * 0.24,
+      z + fwdZ * pushOut + ((seedIdx % 3) - 1) * 0.16,
+      rotY + Math.PI + ((seedIdx * 23) % 9 - 4) * 0.42,
+      seedIdx % 3 !== 0
+    );
+  }
+
+  function addOfficeGlassWall(x, z, length, alongZ = false, height = 3.6) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    if (alongZ) g.rotation.y = Math.PI / 2;
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(length, 1.05, 0.22), officeDrywallMat);
+    base.position.y = 0.525;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(length - 0.1, height - 1.35, 0.06), officeGlassMat);
+    glass.position.y = 1.05 + (height - 1.35) / 2;
+    const header = new THREE.Mesh(new THREE.BoxGeometry(length, 0.3, 0.24), officeTrimMat);
+    header.position.y = height - 0.15;
+    g.add(base, glass, header);
+    shootableMeshes.push(base, header);
+
+    const nPosts = Math.max(2, Math.round(length / 2.6) + 1);
+    for (let i = 0; i < nPosts; i++) {
+      const px = -length / 2 + (i / (nPosts - 1)) * length;
+      const mul = new THREE.Mesh(new THREE.BoxGeometry(0.10, height, 0.24), officeTrimMat);
+      mul.position.set(px, height / 2, 0);
+      g.add(mul);
+    }
+    scene.add(g);
+
+    const hx = alongZ ? 0.16 : length / 2;
+    const hz = alongZ ? length / 2 : 0.16;
+    obstacles.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, maxY: height });
+  }
+
+  function addCubiclePartition(x, z, length, alongZ = false, altColor = false) {
+    const mat = altColor ? cubicleFabric2Mat : cubicleFabricMat;
+    const w = alongZ ? 0.12 : length;
+    const d = alongZ ? length : 0.12;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, 1.42, d), mat);
+    panel.position.set(x, 0.71, z);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.05, d + 0.02), officeTrimMat);
+    cap.position.set(x, 1.44, z);
+    scene.add(panel, cap);
+    shootableMeshes.push(panel);
+    obstacles.push({
+      minX: x - w / 2 - 0.04,
+      maxX: x + w / 2 + 0.04,
+      minZ: z - d / 2 - 0.04,
+      maxZ: z + d / 2 + 0.04,
+      maxY: 1.46,
+    });
+  }
+
+  function addConferenceRoom(cx, cz, roomW, roomD, label, doorSide = "east") {
+    const halfW = roomW / 2;
+    const halfD = roomD / 2;
+    const doorW = 3.2;
+
+    const segS = (roomW - doorW) / 2;
+    if (segS > 0.6) {
+      addOfficeGlassWall(cx - halfW + segS / 2, cz + halfD, segS, false);
+      addOfficeGlassWall(cx + halfW - segS / 2, cz + halfD, segS, false);
+    }
+    const innerX = doorSide === "east" ? cx + halfW : cx - halfW;
+    const segSide = (roomD - doorW) / 2;
+    if (segSide > 0.6) {
+      addOfficeGlassWall(innerX, cz - halfD + segSide / 2, segSide, true);
+      addOfficeGlassWall(innerX, cz + halfD - segSide / 2, segSide, true);
+    }
+
+    const tW = Math.min(6.4, roomW - 5.2);
+    const tD = 2.1;
+    const tableGroup = new THREE.Group();
+    tableGroup.position.set(cx, 0, cz);
+    const tTop = new THREE.Mesh(new THREE.BoxGeometry(tW, 0.10, tD), boardTableMat);
+    tTop.position.y = 0.78;
+    const pedL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.74, 1.15), officeTrimMat);
+    pedL.position.set(-tW * 0.30, 0.37, 0);
+    const pedR = pedL.clone();
+    pedR.position.x = tW * 0.30;
+    tableGroup.add(tTop, pedL, pedR);
+    shootableMeshes.push(tTop);
+
+    const phone = new THREE.Mesh(oPhoneGeo, monitorFrameMat);
+    phone.position.set(0, 0.86, 0);
+    tableGroup.add(phone);
+    for (let s = -1; s <= 1; s++) {
+      const st = new THREE.Mesh(oStackGeo, sheetWhiteMat);
+      st.position.set(s * (tW * 0.28), 0.865, s % 2 === 0 ? 0.42 : -0.42);
+      st.rotation.y = s * 0.3;
+      const mg = new THREE.Mesh(oCupGeo, mugMat);
+      mg.position.set(s * (tW * 0.24) + 0.32, 0.88, s % 2 === 0 ? -0.45 : 0.45);
+      const bnd = new THREE.Mesh(oBinderGeo, s === 0 ? binderRedMat : binderBlueMat);
+      bnd.rotation.x = Math.PI / 2;
+      bnd.position.set(s * (tW * 0.32) - 0.25, 0.86, 0.12);
+      tableGroup.add(st, mg, bnd);
+    }
+    scene.add(tableGroup);
+    obstacles.push({
+      minX: cx - tW / 2,
+      maxX: cx + tW / 2,
+      minZ: cz - tD / 2,
+      maxZ: cz + tD / 2,
+      maxY: 0.86,
+    });
+
+    const seatsPerSide = Math.max(3, Math.floor(tW / 1.35));
+    for (let i = 0; i < seatsPerSide; i++) {
+      const sx = cx - tW / 2 + 0.75 + (i / Math.max(1, seatsPerSide - 1)) * (tW - 1.5);
+      addOfficeSwivelChair(sx + (i % 3 - 1) * 0.28, cz - tD / 2 - 0.72 - (i % 2) * 0.35, (i % 5 - 2) * 0.55, i % 2 === 1);
+      addOfficeSwivelChair(sx + (i % 2 - 0.5) * 0.32, cz + tD / 2 + 0.78 + ((i + 1) % 2) * 0.3, Math.PI + (i % 4 - 1.5) * 0.5, i % 3 !== 0);
+    }
+
+    // Crooked hanging whiteboard (knocked askew during panic evacuation!)
+    const wb = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.6, 1.75),
+      new THREE.MeshStandardMaterial({ map: createWhiteboardTexture(label), roughness: 0.4 })
+    );
+    const wbX = doorSide === "east" ? -ARENA_HALF + 0.92 : ARENA_HALF - 0.92;
+    wb.position.set(wbX, 2.02, cz);
+    wb.rotation.y = doorSide === "east" ? Math.PI / 2 : -Math.PI / 2;
+    wb.rotation.z = doorSide === "east" ? 0.065 : -0.075;
+    scene.add(wb);
+  }
+
+  // 1) 4 LARGE GLASS CONFERENCE ROOMS ON WEST & EAST WINGS OF THE OFFICE!
+  addConferenceRoom(-24.5, -74.5, 16.5, 14.0, "董事會議室 A", "east");
+  addConferenceRoom(24.5,  -74.5, 16.5, 14.0, "簡報會議室 B", "west");
+  addConferenceRoom(-24.5, -51.5, 15.5, 13.0, "專案會議室 C", "east");
+  addConferenceRoom(24.5,  -51.5, 15.5, 13.0, "主管會議室 D", "west");
+
+  // 2) 4 OPEN-PLAN CUBICLE FARM CLUSTERS IN CENTER (4 x 4 = 16 FULL WORKSTATIONS!)
+  const cubicleClusters = [
+    { x: -7.5, z: -47.5 },
+    { x:  7.5, z: -47.5 },
+    { x: -7.5, z: -61.5 },
+    { x:  7.5, z: -61.5 },
+  ];
+  let deskSeed = 1;
+  for (const cl of cubicleClusters) {
+    addCubiclePartition(cl.x, cl.z, 4.2, false, false);
+    addCubiclePartition(cl.x, cl.z, 3.4, true, true);
+    addOfficeDeskWorkstation(cl.x - 1.15, cl.z - 0.62, Math.PI, deskSeed++);
+    addOfficeDeskWorkstation(cl.x + 1.15, cl.z - 0.62, Math.PI, deskSeed++);
+    addOfficeDeskWorkstation(cl.x - 1.15, cl.z + 0.62, 0, deskSeed++);
+    addOfficeDeskWorkstation(cl.x + 1.15, cl.z + 0.62, 0, deskSeed++);
+  }
+
+  // Extra Rear Row of 4 Executive Desks along Back North Wall (Z = -79.5)
+  for (let i = 0; i < 4; i++) {
+    addOfficeDeskWorkstation(-9.0 + i * 6.0, -79.5, 0, deskSeed++);
+  }
+
+  // 3) OFFICE RECEPTION COUNTER (right inside the central lobby entrance at Z = -39.2!)
+  const recDesk = new THREE.Group();
+  recDesk.position.set(0, 0, -39.2);
+  const recFront = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.12, 0.95), boardTableMat);
+  recFront.position.y = 0.56;
+  const recTop = new THREE.Mesh(new THREE.BoxGeometry(5.35, 0.08, 1.05), officeDeskTopMat);
+  recTop.position.y = 1.14;
+  recDesk.add(recFront, recTop);
+  shootableMeshes.push(recFront, recTop);
+  addStationeryClutter(recDesk, 1.18, 8);
+  scene.add(recDesk);
+  obstacles.push({ minX: -2.65, maxX: 2.65, minZ: -39.7, maxZ: -38.7, maxY: 1.18 });
+  addOfficeSwivelChair(0, -40.3, 0, false);
+
+  // 4) STEEL FILING CABINETS (SEVERAL TOPPLED ON THEIR SIDES!), PHOTOCOPIERS, WATER COOLERS & CHAOTIC MESS!
+  const cabinetSpots = [
+    [-14.5, -37.2, false], [-13.8, -37.2, true], [13.8, -37.2, false], [14.5, -37.2, true],
+    [-14.5, -75.0, true],  [-14.5, -74.2, false], [14.5, -75.0, false], [14.5, -74.2, true],
+    [-2.4, -82.4, false],  [-1.7, -82.4, true],  [1.7, -82.4, false],  [2.4, -82.4, false],
+  ];
+  for (let ci = 0; ci < cabinetSpots.length; ci++) {
+    const [cx, cz, toppled] = cabinetSpots[ci];
+    const cab = new THREE.Mesh(oCabinetGeo, cabinetMat);
+    if (toppled) {
+      cab.position.set(cx + (ci % 2 === 0 ? 0.35 : -0.35), 0.30, cz + 0.55);
+      cab.rotation.set(Math.PI / 2, (ci % 5 - 2) * 0.32, 0);
+      scene.add(cab);
+      shootableMeshes.push(cab);
+      // Burst of spilled binders & paper piles pouring out of toppled filing cabinet!
+      for (let sp = 0; sp < 6; sp++) {
+        const sh = new THREE.Mesh(oSheetGeo, sp % 3 === 0 ? stickyYellowMat : sheetWhiteMat);
+        sh.position.set(cx + (Math.random() - 0.5) * 2.4, 0.02, cz + 0.9 + Math.random() * 1.4);
+        sh.rotation.y = Math.random() * Math.PI * 2;
+        scene.add(sh);
+      }
+      obstacles.push({ minX: cx - 0.55, maxX: cx + 0.55, minZ: cz - 0.2, maxZ: cz + 1.2, maxY: 0.62 });
+    } else {
+      cab.position.set(cx, 0.69, cz);
+      cab.rotation.y = ((ci % 3) - 1) * 0.08;
+      scene.add(cab);
+      shootableMeshes.push(cab);
+      obstacles.push({ minX: cx - 0.3, maxX: cx + 0.3, minZ: cz - 0.34, maxZ: cz + 0.34, maxY: 1.4 });
+    }
+  }
+
+  for (const [px, pz] of [[-14.4, -55.0], [14.4, -55.0]]) {
+    const pr = new THREE.Mesh(oPrinterGeo, printerMat);
+    pr.position.set(px, 0.525, pz);
+    pr.rotation.y = px < 0 ? 0.14 : -0.18;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.72), officeTrimMat);
+    lid.position.set(px, 1.15, pz - 0.14);
+    lid.rotation.x = -0.38; // Copier lid left flung open!
+    scene.add(pr, lid);
+    shootableMeshes.push(pr);
+    obstacles.push({ minX: px - 0.5, maxX: px + 0.5, minZ: pz - 0.42, maxZ: pz + 0.42, maxY: 1.15 });
+  }
+  for (const [wx, wz] of [[-14.4, -42.0], [14.4, -42.0]]) {
+    const wb = new THREE.Mesh(oCoolerBaseGeo, printerMat);
+    wb.position.set(wx, 0.49, wz);
+    wb.rotation.y = 0.25;
+    const jug = new THREE.Mesh(oCoolerJugGeo, waterJugMat);
+    if (wx < 0) {
+      // Knocked water jug rolling on the floor!
+      jug.position.set(wx + 0.85, 0.17, wz + 0.55);
+      jug.rotation.set(Math.PI / 2, 0.6, 0.4);
+    } else {
+      jug.position.set(wx, 1.20, wz);
+    }
+    scene.add(wb, jug);
+    obstacles.push({ minX: wx - 0.24, maxX: wx + 0.24, minZ: wz - 0.24, maxZ: wz + 0.24, maxY: 1.4 });
+  }
+
+  // Knocked-over potted plants + spilled dirt + overturned office trash bins + archive boxes!
+  const trashGeo = new THREE.CylinderGeometry(0.18, 0.14, 0.36, 8);
+  const archiveBoxGeo = new THREE.BoxGeometry(0.46, 0.32, 0.36);
+  const archiveBoxMat = new THREE.MeshStandardMaterial({ color: 0x9b825e, roughness: 0.92 });
+  const ceilingTileGeo = new THREE.BoxGeometry(0.88, 0.03, 0.88);
+  const dirtMat = new THREE.MeshStandardMaterial({ color: 0x261a12, roughness: 0.96 });
+
+  const plantCoords = [[-4.8, -36.5, true], [4.8, -36.5, false], [-15.2, -66.0, true], [15.2, -66.0, false]];
+  for (const [px, pz, tipped] of plantCoords) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.42, 8), plantPotMat);
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), plantLeafMat);
+    if (tipped) {
+      pot.position.set(px, 0.20, pz);
+      pot.rotation.set(Math.PI / 2, 0.5, 0.3);
+      bush.position.set(px + 0.48, 0.22, pz + 0.22);
+      const dirt = new THREE.Mesh(new THREE.CircleGeometry(0.55, 8), dirtMat);
+      dirt.rotation.x = -Math.PI / 2;
+      dirt.position.set(px + 0.35, 0.022, pz + 0.18);
+      scene.add(dirt);
+    } else {
+      pot.position.set(px, 0.21, pz);
+      bush.position.set(px, 0.68, pz);
+    }
+    scene.add(pot, bush);
+  }
+
+  // 2 Overturned panic-barricade desks lying on their sides in side corridors!
+  for (const [bx, bz, ry] of [[-1.5, -54.5, 0.42], [2.2, -68.5, -0.58]]) {
+    const bd = new THREE.Mesh(oDeskTopGeo, officeDeskTopMat);
+    bd.position.set(bx, 0.42, bz);
+    bd.rotation.set(Math.PI / 2 - 0.15, ry, 0.08);
+    scene.add(bd);
+    shootableMeshes.push(bd);
+  }
+
+  // Scattered overturned trash bins, spilled archive banker boxes & fallen ceiling tiles across the floor!
+  const messyBoxSpots = [
+    [-11.2, -41.5], [11.5, -42.2], [-3.8, -45.0], [4.5, -52.5],
+    [-12.0, -58.0], [11.2, -65.5], [-4.2, -73.0], [5.8, -75.5],
+    [-21.0, -60.5], [21.5, -60.0], [-18.5, -46.0], [19.2, -70.5],
+  ];
+  messyBoxSpots.forEach(([mx, mz], idx) => {
+    const ab = new THREE.Mesh(archiveBoxGeo, archiveBoxMat);
+    ab.position.set(mx, 0.16, mz);
+    ab.rotation.set(idx % 3 === 0 ? 0.35 : 0, idx * 1.1, idx % 2 === 0 ? 0.25 : 0);
+    scene.add(ab);
+
+    const tr = new THREE.Mesh(trashGeo, officeTrimMat);
+    tr.position.set(mx + 0.65, 0.16, mz - 0.45);
+    tr.rotation.set(Math.PI / 2, idx * 0.9, 0.3);
+    scene.add(tr);
+
+    if (idx % 2 === 0) {
+      const tile = new THREE.Mesh(ceilingTileGeo, officeCeilingMat);
+      tile.position.set(mx - 0.7, 0.03, mz + 0.8);
+      tile.rotation.set(0.05, idx * 0.7, 0.04);
+      scene.add(tile);
+    }
+  });
+
+  // MASSIVE CHAOTIC FLOOR CLUTTER: 185+ loose A4 sheets, yellow sticky notes, fallen binders, dropped pens & staplers!
+  const floorBinderMats = [binderRedMat, binderBlueMat, binderGreenMat];
+  for (let i = 0; i < 165; i++) {
+    const sx = (Math.random() - 0.5) * 62;
+    const sz = -35.2 - Math.random() * 47.0;
+    const sh = new THREE.Mesh(oSheetGeo, i % 5 === 0 ? stickyYellowMat : sheetWhiteMat);
+    sh.position.set(sx, 0.018 + (i % 3) * 0.004, sz);
+    sh.rotation.set((Math.random() - 0.5) * 0.12, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.12);
+    scene.add(sh);
+  }
+  for (let i = 0; i < 36; i++) {
+    const bx = (Math.random() - 0.5) * 58;
+    const bz = -36 - Math.random() * 45;
+    const b = new THREE.Mesh(oBinderGeo, floorBinderMats[i % 3]);
+    b.position.set(bx, 0.035, bz);
+    b.rotation.set(Math.PI / 2, Math.random() * Math.PI * 2, 0);
+    scene.add(b);
+  }
+  for (let i = 0; i < 28; i++) {
+    const px = (Math.random() - 0.5) * 56;
+    const pz = -36 - Math.random() * 44;
+    if (i % 3 === 0) {
+      const st = new THREE.Mesh(oStaplerGeo, binderRedMat);
+      st.position.set(px, 0.024, pz);
+      st.rotation.y = Math.random() * Math.PI * 2;
+      scene.add(st);
+    } else {
+      const pen = new THREE.Mesh(oPenGeo, i % 2 === 0 ? penRedMat : penBlueMat);
+      pen.position.set(px, 0.015, pz);
+      pen.rotation.set(Math.PI / 2, Math.random() * Math.PI * 2, 0);
+      scene.add(pen);
+    }
+  }
 
   // Containers & tactical barricades
   addBox(-13, 1.7, -11, 7.6, 3.4, 3.0, containerRedMat);
@@ -1816,6 +2531,11 @@ export function buildWorld(scene) {
     new THREE.Vector3(-29, 0, 0), new THREE.Vector3(29, 0, 0),
     new THREE.Vector3(-28, 0, -14), new THREE.Vector3(28, 0, 14),
     new THREE.Vector3(-14, 0, 28), new THREE.Vector3(14, 0, -28),
+    // Abandoned Super-Large Office Wing spawn points (conference rooms & cubicle aisles!)
+    new THREE.Vector3(0, 0, -54), new THREE.Vector3(0, 0, -72),
+    new THREE.Vector3(-18, 0, -40), new THREE.Vector3(18, 0, -40),
+    new THREE.Vector3(-24, 0, -62), new THREE.Vector3(24, 0, -62),
+    new THREE.Vector3(-15, 0, -78), new THREE.Vector3(15, 0, -78),
   ];
 
   // ============================================================================
@@ -1843,6 +2563,8 @@ export function buildWorld(scene) {
         if (t.coals) t.coals.visible = false;
       }
       for (const sl of strategicLights) sl.light.intensity = 0;
+      for (const ol of officePointLights) ol.light.intensity = 0;
+      for (const fl of officeFluorescents) fl.mesh.visible = false;
       for (const item of flickeringLights) {
         item.bulb.visible = false;
         item.pool.visible = false;
@@ -1864,6 +2586,7 @@ export function buildWorld(scene) {
         if (t.floorGlow) t.floorGlow.visible = true;
         if (t.coals) t.coals.visible = true;
       }
+      for (const fl of officeFluorescents) fl.mesh.visible = true;
       for (const item of flickeringLights) {
         item.bulb.visible = true;
         item.pool.visible = true;
@@ -2171,22 +2894,24 @@ export function buildWorld(scene) {
   let escapeDoor = null;
 
   function pickGirlSpawnSpot() {
+    // 50% chance to hide inside the eerie Abandoned Super-Large Office Wing!
+    const inOffice = Math.random() < 0.5;
     for (let attempt = 0; attempt < 45; attempt++) {
       const x = (Math.random() - 0.5) * 52;
-      const z = (Math.random() - 0.5) * 52;
+      const z = inOffice ? (-38 - Math.random() * 41) : ((Math.random() - 0.5) * 52);
       const centerDist = Math.hypot(x, z);
-      if (centerDist < 14.5 || centerDist > 29.5) continue;
+      if (centerDist < 14.5) continue;
       const p = new THREE.Vector3(x, 0, z);
       const ox = p.x;
       const oz = p.z;
       resolveCircleObstacles(p, 1.35, obstacles);
       if (Math.hypot(p.x - ox, p.z - oz) < 0.08) return p;
     }
-    return new THREE.Vector3(18, 0, -18);
+    return new THREE.Vector3(0, 0, -54);
   }
 
   function pickPerimeterDoorSpot(girlPos) {
-    // 4 perimeter walls: 0=North(-Z), 1=South(+Z), 2=West(-X), 3=East(+X)
+    // 4 outer perimeter walls: 0=Office North Back Wall(Z=-82.8), 1=Yard South(+Z), 2=West(-X), 3=East(+X)
     const wallOffset = ARENA_HALF - 1.15;
     let best = null;
     let bestDist = -1;
@@ -2199,7 +2924,7 @@ export function buildWorld(scene) {
       let inX = 0;
       let inZ = 0;
       if (side === 0) {
-        x = along; z = -wallOffset; rotY = 0; inZ = 2.1;
+        x = along; z = OFFICE_Z_MIN + 1.15; rotY = 0; inZ = 2.1;
       } else if (side === 1) {
         x = along; z = wallOffset; rotY = Math.PI; inZ = -2.1;
       } else if (side === 2) {
@@ -2638,6 +3363,369 @@ export function buildWorld(scene) {
     }
   }
 
+  // ============================================================================
+  // H) GROUND WEAPON PICKUPS (步槍 / 散彈槍 / 球棒) & ROAMING LIVE CHICKENS (chicken.glb)
+  // ============================================================================
+  let chickenGlbProto = null;
+  let chickenRawHeight = 0.62;
+  let chickenYOffset = 0;
+  const chickenLoadListeners = [];
+
+  propLoader.load(
+    "./glb/chicken.glb?v=9",
+    (gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      chickenGlbProto = gltf.scene;
+      chickenRawHeight = Math.max(0.1, size.y);
+      chickenYOffset = -box.min.y;
+      console.log("[DEAD SECTOR] Loaded chicken.glb (Battle Rooster)");
+      for (const fn of chickenLoadListeners) fn();
+      chickenLoadListeners.length = 0;
+    },
+    undefined,
+    (err) => console.warn("[DEAD SECTOR] Failed to load chicken.glb:", err)
+  );
+
+  const groundWeapons = [];
+  const roamingChickens = [];
+  let nextGroundWeaponId = 1;
+  let nextChickenId = 1;
+
+  const gwRingGeo = new THREE.RingGeometry(0.45, 0.72, 18);
+  const gwDarkMetal = new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.45, metalness: 0.75 });
+  const gwWoodMat = new THREE.MeshStandardMaterial({ color: 0x9b6b3a, roughness: 0.72 });
+  const gwTapeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1d, roughness: 0.92 });
+  const gwAccentMat = new THREE.MeshStandardMaterial({ color: 0xc92a2a, roughness: 0.4 });
+
+  function buildGroundWeaponProp(kind) {
+    const g = new THREE.Group();
+    if (kind === "rifle") {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.56), gwDarkMetal);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 8), gwDarkMetal);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.z = -0.44;
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.09), gwTapeMat);
+      mag.position.set(0, -0.12, -0.05);
+      mag.rotation.x = 0.2;
+      g.add(body, barrel, mag);
+    } else if (kind === "shotgun") {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.48), gwDarkMetal);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.46, 8), gwDarkMetal);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0.02, -0.44);
+      const pump = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.24), gwWoodMat);
+      pump.position.set(0, -0.02, -0.36);
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.28), gwWoodMat);
+      stock.position.set(0, -0.03, 0.32);
+      g.add(body, barrel, pump, stock);
+    } else {
+      // Baseball bat
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.34, 10), gwTapeMat);
+      handle.position.y = -0.26;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.023, 0.62, 12), gwWoodMat);
+      shaft.position.y = 0.18;
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.041, 0.07, 12), gwAccentMat);
+      stripe.position.y = 0.34;
+      g.add(handle, shaft, stripe);
+      g.rotation.z = 0.72;
+    }
+    g.position.y = 0.46;
+    return g;
+  }
+
+  function clearGroundWeapons() {
+    for (const gw of groundWeapons) {
+      scene.remove(gw.group);
+      gw.ring.material.dispose();
+    }
+    groundWeapons.length = 0;
+  }
+
+  function spawnGroundWeapon(kind, x, z) {
+    const labels = { rifle: "M4 突擊步槍", shotgun: "M870 戰術霰彈槍", bat: "暴力球棒" };
+    const colors = { rifle: 0x45f3ff, shotgun: 0xff9f2e, bat: 0xffe066 };
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    const prop = buildGroundWeaponProp(kind);
+    group.add(prop);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: colors[kind] || 0x45f3ff,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(gwRingGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.04;
+    group.add(ring);
+
+    scene.add(group);
+    const item = {
+      id: nextGroundWeaponId++,
+      kind,
+      label: labels[kind] || kind,
+      group,
+      prop,
+      ring,
+      position: new THREE.Vector3(x, 0, z),
+      phase: Math.random() * Math.PI * 2,
+      alive: true,
+    };
+    groundWeapons.push(item);
+    return item;
+  }
+
+  function resetGroundWeapons() {
+    clearGroundWeapons();
+    const specs = ["rifle", "shotgun", "bat", "rifle", "shotgun", "bat"];
+    // Ensure at least one of each spawns relatively close (7-16m) and another further out!
+    specs.forEach((kind, idx) => {
+      let spot = null;
+      const minD = idx < 3 ? 6.5 : 15;
+      const maxD = idx < 3 ? 15.5 : 26;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = minD + Math.random() * (maxD - minD);
+        const p = new THREE.Vector3(Math.cos(ang) * r, 0, Math.sin(ang) * r);
+        const ox = p.x;
+        const oz = p.z;
+        resolveCircleObstacles(p, 1.0, obstacles);
+        if (Math.hypot(p.x - ox, p.z - oz) > 0.12) continue;
+        const crowd = groundWeapons.some((gw) => gw.position.distanceTo(p) < 4.5);
+        if (!crowd) {
+          spot = p;
+          break;
+        }
+      }
+      if (!spot) spot = pickFreeCrateSpot();
+      spawnGroundWeapon(kind, spot.x, spot.z);
+    });
+    // Also place bonus weapons inside the Abandoned Office Wing (lobby & conference corridors)!
+    spawnGroundWeapon("rifle", 0, -54.5);
+    spawnGroundWeapon("shotgun", -15.5, -63.0);
+    spawnGroundWeapon("bat", 15.5, -63.0);
+  }
+
+  function removeGroundWeapon(item) {
+    if (!item || !item.alive) return;
+    item.alive = false;
+    scene.remove(item.group);
+    item.ring.material.dispose();
+    const idx = groundWeapons.indexOf(item);
+    if (idx >= 0) groundWeapons.splice(idx, 1);
+  }
+
+  function clearChickens() {
+    for (const c of roamingChickens) {
+      scene.remove(c.group);
+      if (c.ring) c.ring.material.dispose();
+    }
+    roamingChickens.length = 0;
+  }
+
+  function _mountChickenGlb(chk) {
+    if (!chickenGlbProto || !chk) return;
+    if (chk.placeholder) {
+      chk.modelSlot.remove(chk.placeholder);
+      chk.placeholder = null;
+    }
+    const clone = chickenGlbProto.clone(true);
+    const sc = 0.68 / Math.max(0.1, chickenRawHeight);
+    clone.scale.setScalar(sc);
+    clone.position.y = chickenYOffset * sc;
+    chk.modelSlot.add(clone);
+
+    const bones = { body: null, head: null, leftWing: null, rightWing: null, leftLeg: null, rightLeg: null };
+    clone.traverse((obj) => {
+      const n = (obj.name || "").toLowerCase();
+      if (!bones.body && n === "body") bones.body = obj;
+      else if (!bones.head && n === "head") bones.head = obj;
+      else if (!bones.leftWing && n === "leftwing") bones.leftWing = obj;
+      else if (!bones.rightWing && n === "rightwing") bones.rightWing = obj;
+      else if (!bones.leftLeg && n === "leftleg") bones.leftLeg = obj;
+      else if (!bones.rightLeg && n === "rightleg") bones.rightLeg = obj;
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+    chk.bones = bones;
+  }
+
+  function spawnRoamingChicken(x = null, z = null) {
+    let spot = x != null && z != null ? new THREE.Vector3(x, 0, z) : pickFreeCrateSpot();
+    const group = new THREE.Group();
+    group.position.copy(spot);
+
+    const modelSlot = new THREE.Group();
+    group.add(modelSlot);
+
+    const ph = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xe66824, roughness: 0.7 })
+    );
+    ph.position.y = 0.3;
+    modelSlot.add(ph);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffae34,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.48, 16), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    group.add(ring);
+
+    scene.add(group);
+    const chk = {
+      id: nextChickenId++,
+      group,
+      modelSlot,
+      placeholder: ph,
+      ring,
+      position: spot.clone(),
+      target: new THREE.Vector3((Math.random() - 0.5) * 38, 0, (Math.random() - 0.5) * 38),
+      speed: 2.1 + Math.random() * 0.9,
+      pauseTimer: Math.random() * 1.4,
+      phase: Math.random() * Math.PI * 2,
+      bones: null,
+      alive: true,
+    };
+
+    if (chickenGlbProto) {
+      _mountChickenGlb(chk);
+    } else {
+      chickenLoadListeners.push(() => {
+        if (chk.alive) _mountChickenGlb(chk);
+      });
+    }
+    roamingChickens.push(chk);
+    return chk;
+  }
+
+  function resetChickens(count = 4) {
+    clearChickens();
+    // Place 1 chicken fairly close (~8-12m) so players can spot and grab it right away!
+    for (let i = 0; i < count; i++) {
+      if (i === 0) {
+        const ang = Math.random() * Math.PI * 2;
+        const p = new THREE.Vector3(Math.cos(ang) * 9.5, 0, Math.sin(ang) * 9.5);
+        resolveCircleObstacles(p, 0.8, obstacles);
+        spawnRoamingChicken(p.x, p.z);
+      } else {
+        spawnRoamingChicken();
+      }
+    }
+    // Plus 2 extra chickens roaming right inside the Abandoned Office Wing!
+    spawnRoamingChicken(0, -44);
+    spawnRoamingChicken(-12, -70);
+  }
+
+  function grabRoamingChicken(chk) {
+    if (!chk || !chk.alive) return false;
+    chk.alive = false;
+    scene.remove(chk.group);
+    if (chk.ring) chk.ring.material.dispose();
+    const idx = roamingChickens.indexOf(chk);
+    if (idx >= 0) roamingChickens.splice(idx, 1);
+    return true;
+  }
+
+  function findNearestGroundInteractable(playerPos, maxDist = 2.75) {
+    let best = null;
+    let bestD = maxDist;
+    for (let i = 0; i < groundWeapons.length; i++) {
+      const gw = groundWeapons[i];
+      if (!gw.alive) continue;
+      const d = Math.hypot(playerPos.x - gw.position.x, playerPos.z - gw.position.z);
+      if (d < bestD) {
+        bestD = d;
+        best = { type: "weapon", item: gw, label: `按 [F] 撿起 ${gw.label}` };
+      }
+    }
+    for (let i = 0; i < roamingChickens.length; i++) {
+      const c = roamingChickens[i];
+      if (!c.alive) continue;
+      const d = Math.hypot(playerPos.x - c.position.x, playerPos.z - c.position.z);
+      if (d < bestD + 0.2) {
+        bestD = d;
+        best = { type: "chicken", item: c, label: "按 [F] 抓起 🐔 戰鬥雞（生蛋攻擊！）" };
+      }
+    }
+    return best;
+  }
+
+  function updateGroundWeaponsAndChickens(dt, elapsed) {
+    for (let i = 0; i < groundWeapons.length; i++) {
+      const gw = groundWeapons[i];
+      if (!gw.alive) continue;
+      gw.prop.rotation.y += dt * 1.45;
+      gw.prop.position.y = 0.48 + Math.sin(elapsed * 2.8 + gw.phase) * 0.08;
+      gw.ring.scale.setScalar(1 + Math.sin(elapsed * 3.6 + gw.phase) * 0.1);
+    }
+
+    for (let i = 0; i < roamingChickens.length; i++) {
+      const c = roamingChickens[i];
+      if (!c.alive) continue;
+
+      if (c.pauseTimer > 0) {
+        c.pauseTimer -= dt;
+        // Cute pecking animation while paused!
+        if (c.bones && c.bones.head) {
+          c.bones.head.rotation.x = 0.35 + Math.abs(Math.sin(elapsed * 9 + c.phase)) * 0.55;
+        }
+        continue;
+      }
+
+      const dx = c.target.x - c.position.x;
+      const dz = c.target.z - c.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.8) {
+        c.pauseTimer = 0.8 + Math.random() * 1.6;
+        c.target.set((Math.random() - 0.5) * 44, 0, (Math.random() - 0.5) * 44);
+        continue;
+      }
+
+      const prevX = c.position.x;
+      const prevZ = c.position.z;
+      c.position.x += (dx / dist) * c.speed * dt;
+      c.position.z += (dz / dist) * c.speed * dt;
+      resolveCircleObstacles(c.position, 0.35, obstacles);
+      if (Math.hypot(c.position.x - prevX, c.position.z - prevZ) < c.speed * dt * 0.25) {
+        c.target.set((Math.random() - 0.5) * 42, 0, (Math.random() - 0.5) * 42);
+      }
+
+      c.group.position.set(c.position.x, 0, c.position.z);
+      const targetYaw = Math.atan2(dx, dz);
+      let diff = ((targetYaw - c.group.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      c.group.rotation.y += diff * Math.min(1, 9 * dt);
+
+      c.phase += dt * c.speed * 5.2;
+      const s = Math.sin(c.phase);
+      c.modelSlot.position.y = Math.abs(s) * 0.055;
+      c.modelSlot.rotation.z = s * 0.09;
+      if (c.bones) {
+        if (c.bones.head) c.bones.head.rotation.x = Math.sin(c.phase * 2) * 0.22;
+        if (c.bones.leftLeg) c.bones.leftLeg.rotation.x = s * 0.55;
+        if (c.bones.rightLeg) c.bones.rightLeg.rotation.x = -s * 0.55;
+        if (c.bones.leftWing) c.bones.leftWing.rotation.z = -0.08 - Math.abs(s) * 0.22;
+        if (c.bones.rightWing) c.bones.rightWing.rotation.z = 0.08 + Math.abs(s) * 0.22;
+      }
+    }
+  }
+
   function update(dt, elapsed) {
     // Animate beacons
     for (const item of flickeringLights) {
@@ -2648,11 +3736,21 @@ export function buildWorld(scene) {
       }
     }
 
-    // Flicker the 5 strategic warm lights (kept OFF during Blood Moon Blackout!)
+    // Flicker the 5 strategic warm lights & office fluorescent lights (kept OFF during Blood Moon Blackout!)
     if (!isBloodMoon) {
       for (const sl of strategicLights) {
         const f = 0.9 + 0.07 * Math.sin(elapsed * 11 + sl.phase) + 0.03 * Math.sin(elapsed * 19 + sl.phase);
         sl.light.intensity = sl.baseIntensity * f;
+      }
+      for (const ol of officePointLights) {
+        const buzz = Math.sin(elapsed * 23 + ol.phase) * Math.sin(elapsed * 7.3 + ol.phase) > 0.86 ? 0.35 : 1.0;
+        ol.light.intensity = ol.baseIntensity * buzz;
+      }
+      for (const fl of officeFluorescents) {
+        if (fl.flicker) {
+          const on = Math.sin(elapsed * 19 + fl.phase) * Math.cos(elapsed * 6.7 + fl.phase) > -0.55;
+          fl.mat.color.setHex(on ? 0xc8ebff : 0x26323a);
+        }
       }
     }
 
@@ -2845,6 +3943,8 @@ export function buildWorld(scene) {
       extractionZone.beam.material.opacity = 0.16 + 0.12 * Math.sin(elapsed * 4);
     }
 
+    updateGroundWeaponsAndChickens(dt, elapsed);
+
     // Gentle dust drift
     const posAttr = dustParticles.geometry.attributes.position;
     for (let i = 0; i < particleCount; i++) {
@@ -2875,6 +3975,8 @@ export function buildWorld(scene) {
     destructibleProps,
     airdrops,
     generators,
+    groundWeapons,
+    roamingChickens,
     getExtractionZone: () => extractionZone,
     getRescueState: () => ({ girl: rescueGirl, escapeDoor }),
     setupRescueMission,
@@ -2882,6 +3984,12 @@ export function buildWorld(scene) {
     setRescueGirlFound,
     damageRescueGirl,
     updateRescue,
+    resetGroundWeapons,
+    removeGroundWeapon,
+    resetChickens,
+    spawnRoamingChicken,
+    grabRoamingChicken,
+    findNearestGroundInteractable,
     damageBarrel,
     detonateBarrel,
     detonateBarrelById,
@@ -2932,9 +4040,10 @@ export function getSupportFloorY(x, z, radius, currentFootY, obstacles, stepMarg
 
 export function resolveCircleObstacles(pos, radius, obstacles, footY = null, stepClearance = 0.08) {
   const limit = ARENA_HALF - 1.1 - radius;
+  const minZLimit = OFFICE_Z_MIN + 1.1 + radius;
   if (pos.x < -limit) pos.x = -limit;
   if (pos.x > limit) pos.x = limit;
-  if (pos.z < -limit) pos.z = -limit;
+  if (pos.z < minZLimit) pos.z = minZLimit;
   if (pos.z > limit) pos.z = limit;
 
   for (let i = 0; i < obstacles.length; i++) {

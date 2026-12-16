@@ -3,6 +3,27 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const WEAPON_CONFIGS = {
+  pistol: {
+    id: "pistol",
+    name: "M9 戰術手槍",
+    damage: 25,
+    headshotMult: 2.35,
+    fireRate: 0.23,
+    pellets: 1,
+    spreadHip: 0.015,
+    spreadAds: 0.0025,
+    magSize: 12,
+    maxReserve: 120,
+    startReserve: 72,
+    reloadTime: 1.2,
+    recoilPitch: 0.028,
+    recoilYaw: 0.01,
+    auto: false,
+    hipPos: new THREE.Vector3(0.21, -0.21, -0.38),
+    adsPos: new THREE.Vector3(0.0, -0.135, -0.3),
+    laserOrigin: new THREE.Vector3(0.0, -0.015, -0.18),
+    ejectOrigin: new THREE.Vector3(0.03, 0.025, -0.02),
+  },
   rifle: {
     id: "rifle",
     name: "M4 突擊步槍",
@@ -49,10 +70,11 @@ const WEAPON_CONFIGS = {
     id: "knife",
     name: "古董武士刀",
     isMelee: true,
-    damage: 72,
-    headshotMult: 2.0,
+    neckInstantKill: true,
+    damage: 22, // Body slash is weak — aim directly for the NECK / HEAD for 1-hit decapitation!
+    headshotMult: 4.5,
     fireRate: 0.44,
-    range: 3.15,
+    range: 3.2,
     magSize: 0,
     maxReserve: 0,
     startReserve: 0,
@@ -62,6 +84,46 @@ const WEAPON_CONFIGS = {
     auto: false,
     hipPos: new THREE.Vector3(0.3, -0.32, -0.44),
     adsPos: new THREE.Vector3(0.22, -0.26, -0.4),
+    laserOrigin: new THREE.Vector3(0, 0, 0),
+    ejectOrigin: new THREE.Vector3(0, 0, 0),
+  },
+  bat: {
+    id: "bat",
+    name: "暴力球棒",
+    isMelee: true,
+    isBat: true,
+    damage: 56,
+    headshotMult: 1.9,
+    fireRate: 0.56,
+    range: 3.1,
+    magSize: 0,
+    maxReserve: 0,
+    startReserve: 0,
+    reloadTime: 0,
+    recoilPitch: 0.035,
+    recoilYaw: 0.022,
+    auto: false,
+    hipPos: new THREE.Vector3(0.32, -0.3, -0.42),
+    adsPos: new THREE.Vector3(0.24, -0.24, -0.38),
+    laserOrigin: new THREE.Vector3(0, 0, 0),
+    ejectOrigin: new THREE.Vector3(0, 0, 0),
+  },
+  chicken: {
+    id: "chicken",
+    name: "🐔 戰鬥生蛋雞",
+    isEggLauncher: true,
+    damage: 66,
+    headshotMult: 2.0,
+    fireRate: 0.36,
+    magSize: 0,
+    maxReserve: 0,
+    startReserve: 0,
+    reloadTime: 0,
+    recoilPitch: 0.024,
+    recoilYaw: 0.012,
+    auto: false,
+    hipPos: new THREE.Vector3(0.22, -0.36, -0.52),
+    adsPos: new THREE.Vector3(0.1, -0.32, -0.46),
     laserOrigin: new THREE.Vector3(0, 0, 0),
     ejectOrigin: new THREE.Vector3(0, 0, 0),
   },
@@ -97,6 +159,112 @@ function createBulletHoleTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function buildPistolMesh() {
+  const group = new THREE.Group();
+  const slideMat = new THREE.MeshStandardMaterial({ color: 0x262c35, roughness: 0.38, metalness: 0.78 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.65, metalness: 0.45 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.92 });
+  const dotMat = new THREE.MeshBasicMaterial({ color: 0x3ddc84 });
+
+  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.048, 0.24), slideMat);
+  slide.position.set(0, 0.025, -0.04);
+  group.add(slide);
+
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.028, 0.22), frameMat);
+  frame.position.set(0, -0.008, -0.03);
+  group.add(frame);
+
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.06, 8), slideMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.024, -0.175);
+  group.add(barrel);
+
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.125, 0.058), gripMat);
+  grip.position.set(0, -0.072, 0.055);
+  grip.rotation.x = -0.24;
+  group.add(grip);
+
+  const fSight = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.012, 0.01), dotMat);
+  fSight.position.set(0, 0.054, -0.145);
+  group.add(fSight);
+
+  return group;
+}
+
+function buildBatMesh() {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xa4713e, roughness: 0.65, metalness: 0.05 });
+  const tapeMat = new THREE.MeshStandardMaterial({ color: 0x191a1e, roughness: 0.92 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.35 });
+  const knobMat = new THREE.MeshStandardMaterial({ color: 0x6b4523, roughness: 0.72 });
+
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), knobMat);
+  knob.position.y = -0.22;
+  group.add(knob);
+
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.022, 0.28, 10), tapeMat);
+  handle.position.y = -0.08;
+  group.add(handle);
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.020, 0.60, 12), woodMat);
+  shaft.position.y = 0.34;
+  group.add(shaft);
+
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), woodMat);
+  tip.scale.set(1, 0.6, 1);
+  tip.position.y = 0.64;
+  group.add(tip);
+
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.040, 0.075, 12), stripeMat);
+  band.position.y = 0.50;
+  group.add(band);
+
+  group.rotation.set(-0.32, 0.14, 0.22);
+  return group;
+}
+
+function buildChickenViewmodel(onLoadedBones) {
+  const group = new THREE.Group();
+  const ph = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe66824, roughness: 0.7 })
+  );
+  ph.position.set(0, 0.1, 0);
+  group.add(ph);
+
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.load(
+    "./glb/chicken.glb?v=9",
+    (gltf) => {
+      group.remove(ph);
+      const root = gltf.scene;
+      root.scale.setScalar(0.68);
+      // Chicken's HEAD (+Z) faces right back toward the player, tail/butt (-Z) aimed straight at zombies to lay eggs!
+      root.rotation.y = 0.14;
+      group.add(root);
+
+      const bones = { body: null, head: null, leftWing: null, rightWing: null, tail: null };
+      root.traverse((obj) => {
+        const n = (obj.name || "").toLowerCase();
+        if (!bones.body && n === "body") bones.body = obj;
+        else if (!bones.head && n === "head") bones.head = obj;
+        else if (!bones.leftWing && n === "leftwing") bones.leftWing = obj;
+        else if (!bones.rightWing && n === "rightwing") bones.rightWing = obj;
+        else if (!bones.tail && n === "tail") bones.tail = obj;
+        if (obj.isMesh) {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+        }
+      });
+      if (onLoadedBones) onLoadedBones(bones);
+    },
+    undefined,
+    (err) => console.warn("[DEAD SECTOR] Failed to load chicken.glb viewmodel:", err)
+  );
+  return group;
 }
 
 function buildRifleMesh() {
@@ -375,6 +543,10 @@ export class WeaponSystem {
     this.audio = audio;
 
     this.state = {
+      pistol: {
+        mag: WEAPON_CONFIGS.pistol.magSize,
+        reserve: WEAPON_CONFIGS.pistol.startReserve,
+      },
       rifle: {
         mag: WEAPON_CONFIGS.rifle.magSize,
         reserve: WEAPON_CONFIGS.rifle.startReserve,
@@ -383,13 +555,15 @@ export class WeaponSystem {
         mag: WEAPON_CONFIGS.shotgun.magSize,
         reserve: WEAPON_CONFIGS.shotgun.startReserve,
       },
-      knife: {
-        mag: 0,
-        reserve: 0,
-      },
+      knife: { mag: 0, reserve: 0 },
+      bat: { mag: 0, reserve: 0 },
+      chicken: { mag: 0, reserve: 0 },
     };
 
-    this.currentId = "rifle";
+    // Start ONLY with Pistol + Katana; Rifle, Shotgun, Bat, and Chicken must be picked up with [F]!
+    this.unlocked = new Set(["pistol", "knife"]);
+
+    this.currentId = "pistol";
     this.fireCooldown = 0;
     this.isTriggerHeld = false;
     this.isAiming = false;
@@ -397,9 +571,15 @@ export class WeaponSystem {
     this.reloading = false;
     this.reloadTimer = 0;
 
-    // Knife slash & Boot kick animation state
+    // Melee slash, Chicken flap & Boot kick animation state
     this.slashTimer = 0;
     this.slashDir = 1;
+    this.chickenFlapTimer = 0;
+    this.chickenBones = null;
+    this.eggProjectiles = [];
+    this.eggGeo = new THREE.SphereGeometry(0.085, 10, 8);
+    this.eggGeo.scale(0.86, 1.18, 0.86);
+    this.eggMat = new THREE.MeshStandardMaterial({ color: 0xfff7e6, roughness: 0.25, metalness: 0.04 });
     this.kickCooldown = 0;
     this.kickAnimTimer = 0;
 
@@ -408,13 +588,21 @@ export class WeaponSystem {
     this.camera.add(this.holder);
 
     this.meshes = {
+      pistol: buildPistolMesh(),
       rifle: buildRifleMesh(),
       shotgun: buildShotgunMesh(),
       knife: buildKnifeMesh(),
+      bat: buildBatMesh(),
+      chicken: buildChickenViewmodel((bones) => {
+        this.chickenBones = bones;
+      }),
     };
+    this.holder.add(this.meshes.pistol);
     this.holder.add(this.meshes.rifle);
     this.holder.add(this.meshes.shotgun);
     this.holder.add(this.meshes.knife);
+    this.holder.add(this.meshes.bat);
+    this.holder.add(this.meshes.chicken);
 
     // Translucent steel slash arc flash in front of camera
     const slashArcGeo = new THREE.RingGeometry(0.24, 0.31, 14, 1, -0.95, 1.9);
@@ -535,7 +723,7 @@ export class WeaponSystem {
     };
     this.superBuff = null;
 
-    this.switchWeapon("rifle", true);
+    this.switchWeapon("pistol", true);
   }
 
   get config() {
@@ -552,14 +740,18 @@ export class WeaponSystem {
   }
 
   reset() {
+    this.state.pistol.mag = WEAPON_CONFIGS.pistol.magSize;
+    this.state.pistol.reserve = WEAPON_CONFIGS.pistol.startReserve;
     this.state.rifle.mag = WEAPON_CONFIGS.rifle.magSize;
     this.state.rifle.reserve = WEAPON_CONFIGS.rifle.startReserve;
     this.state.shotgun.mag = WEAPON_CONFIGS.shotgun.magSize;
     this.state.shotgun.reserve = WEAPON_CONFIGS.shotgun.startReserve;
+    this.unlocked = new Set(["pistol", "knife"]);
     this.reloading = false;
     this.reloadTimer = 0;
     this.fireCooldown = 0;
     this.slashTimer = 0;
+    this.chickenFlapTimer = 0;
     this.kickCooldown = 0;
     this.kickAnimTimer = 0;
     this.bootMesh.visible = false;
@@ -576,7 +768,10 @@ export class WeaponSystem {
       katanaFury: 0,
     };
     this.superBuff = null;
-    this.switchWeapon("rifle", true);
+    this.switchWeapon("pistol", true);
+
+    for (const eg of this.eggProjectiles) this.scene.remove(eg.mesh);
+    this.eggProjectiles.length = 0;
 
     for (const t of this.tracers) {
       this.scene.remove(t.line);
@@ -597,22 +792,52 @@ export class WeaponSystem {
     this.bulletHoles.length = 0;
   }
 
+  unlockWeapon(id, autoSwitch = true) {
+    if (!WEAPON_CONFIGS[id]) return false;
+    const alreadyHad = this.unlocked.has(id);
+    this.unlocked.add(id);
+    if (id === "rifle") {
+      if (!alreadyHad) {
+        this.state.rifle.mag = WEAPON_CONFIGS.rifle.magSize;
+        this.state.rifle.reserve = WEAPON_CONFIGS.rifle.startReserve;
+      } else {
+        this.addAmmo(45, 0, 0);
+      }
+    } else if (id === "shotgun") {
+      if (!alreadyHad) {
+        this.state.shotgun.mag = WEAPON_CONFIGS.shotgun.magSize;
+        this.state.shotgun.reserve = WEAPON_CONFIGS.shotgun.startReserve;
+      } else {
+        this.addAmmo(0, 12, 0);
+      }
+    }
+    if (autoSwitch) this.switchWeapon(id, false);
+    return !alreadyHad;
+  }
+
   switchWeapon(id, silent = false) {
-    if (!WEAPON_CONFIGS[id] || (id === this.currentId && !silent)) return;
+    if (!WEAPON_CONFIGS[id] || !this.unlocked.has(id) || (id === this.currentId && !silent)) return;
     this.currentId = id;
     this.reloading = false;
     this.reloadTimer = 0;
     this.slashTimer = 0;
     this.fireCooldown = 0.2;
+    this.meshes.pistol.visible = id === "pistol";
     this.meshes.rifle.visible = id === "rifle";
     this.meshes.shotgun.visible = id === "shotgun";
     this.meshes.knife.visible = id === "knife";
+    this.meshes.bat.visible = id === "bat";
+    this.meshes.chicken.visible = id === "chicken";
     this.holder.position.copy(this.config.hipPos);
-    if (id === "knife") this.setLaserVisible(false);
+    if (this.config.isMelee || this.config.isEggLauncher) this.setLaserVisible(false);
     if (!silent) this.audio.playReload("start");
   }
 
-  addAmmo(rifleAmount = 30, shotgunAmount = 6) {
+  addAmmo(rifleAmount = 30, shotgunAmount = 6, pistolAmount = 24) {
+    this.state.pistol.reserve = Math.min(
+      WEAPON_CONFIGS.pistol.maxReserve,
+      this.state.pistol.reserve + pistolAmount
+    );
     this.state.rifle.reserve = Math.min(
       WEAPON_CONFIGS.rifle.maxReserve,
       this.state.rifle.reserve + rifleAmount
@@ -631,6 +856,7 @@ export class WeaponSystem {
   activateSuperBuff(kind, label, duration = 15) {
     this.superBuff = { kind, label, timer: duration, maxTimer: duration };
     if (kind === "infinite_ammo") {
+      this.state.pistol.mag = WEAPON_CONFIGS.pistol.magSize;
       this.state.rifle.mag = WEAPON_CONFIGS.rifle.magSize;
       this.state.shotgun.mag = WEAPON_CONFIGS.shotgun.magSize;
       this.reloading = false;
@@ -643,12 +869,12 @@ export class WeaponSystem {
       this.perks[perkId] += 1;
     }
     if (perkId === "reloadSpeed") {
-      this.addAmmo(60, 14);
+      this.addAmmo(60, 14, 36);
     }
   }
 
   refillAmmoOnKill() {
-    if (!this.perks.killRefill || this.config.isMelee) return;
+    if (!this.perks.killRefill || this.config.isMelee || this.config.isEggLauncher) return;
     const cfg = this.config;
     const st = this.ammo;
     const addMag = this.currentId === "shotgun" ? this.perks.killRefill : this.perks.killRefill * 4;
@@ -657,7 +883,7 @@ export class WeaponSystem {
   }
 
   startReload() {
-    if (this.reloading || this.config.isMelee) return;
+    if (this.reloading || this.config.isMelee || this.config.isEggLauncher) return;
     const cfg = this.config;
     const st = this.ammo;
     if (st.mag >= cfg.magSize || st.reserve <= 0) return;
@@ -765,9 +991,36 @@ export class WeaponSystem {
         } else if (zInfo && zInfo.zombie && !hitZombies.has(zInfo.zombie)) {
           hitZombies.add(zInfo.zombie);
           const z = zInfo.zombie;
-          const part = zInfo.part || "body";
-          const isHead = part === "head";
-          const dmg = Math.round(cfg.damage * (1 + (this.perks.katanaFury || 0) * 0.35) * (isHead ? cfg.headshotMult : 1));
+          let part = zInfo.part || "body";
+          let isHead = part === "head";
+          let isNeckKill = false;
+
+          // Katana Neck Decapitation rule: body damage is weak, but slashing directly at the NECK / HEAD is an INSTANT 1-HIT KILL!
+          if (cfg.neckInstantKill) {
+            let hitNeck = isHead;
+            if (!hitNeck && z.bones && (z.bones.neck || z.bones.head)) {
+              const neckPos = new THREE.Vector3();
+              (z.bones.neck || z.bones.head).getWorldPosition(neckPos);
+              if (hit.point.distanceTo(neckPos) < (z.isBoss ? 0.56 : 0.36)) {
+                hitNeck = true;
+              }
+            }
+            if (!hitNeck && !z.inherentCrawler) {
+              const relY = hit.point.y - z.position.y;
+              const minNeckY = z.isBoss ? 1.88 : 1.24;
+              if (relY >= minNeckY) hitNeck = true;
+            }
+            if (hitNeck) {
+              isHead = true;
+              part = "head";
+              isNeckKill = !z.isBoss;
+            }
+          }
+
+          const furyMul = 1 + (this.perks.katanaFury || 0) * 0.35;
+          const dmg = isNeckKill
+            ? Math.max(9999, Math.round(z.hp + 60))
+            : Math.round(cfg.damage * furyMul * (isHead ? cfg.headshotMult : 1));
           const dir = this.raycaster.ray.direction.clone();
 
           if (this.isClientMode) {
@@ -791,6 +1044,7 @@ export class WeaponSystem {
                 zombie: z,
                 totalDamage: dmg,
                 isHeadshot: isHead,
+                isNeckKill,
                 killed: false,
                 headExploded: false,
                 severedParts: [],
@@ -807,14 +1061,24 @@ export class WeaponSystem {
               dir,
               { object: hit.object, point: hit.point, face: hit.face },
               false,
-              true
+              !cfg.isBat
             );
+            // Baseball Bat: huge home-run knockback + knockdown + barrel-slam detonation!
+            if (cfg.isBat && z.alive) {
+              const pushFlat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+              z.knockback.copy(pushFlat).multiplyScalar(z.isBoss ? 4.2 : 13.5);
+              z.kickedBarrelTimer = 0.95;
+              if (!z.isBoss && !z.inherentCrawler && !z.fallingFromSky) {
+                z.knockdownState = "falling";
+                z.knockdownTimer = 0.34;
+              }
+            }
             if (this.superBuff && this.superBuff.kind === "flame_burst" && z.alive) {
               zombieManager.igniteZombie(z, 4.5, 28);
             }
 
             const splashColor = isHead ? 0xff1e34 : z.bloodColor || 0x99111b;
-            this._spawnParticles(hit.point, splashColor, isHead ? 18 : 11, 1.2);
+            this._spawnParticles(hit.point, splashColor, isHead ? 22 : 11, isHead ? 1.35 : 1.1);
             anyFleshHit = true;
             if (isHead) anyHeadshot = true;
 
@@ -823,6 +1087,7 @@ export class WeaponSystem {
                 zombie: z,
                 totalDamage: result.appliedDamage != null ? result.appliedDamage : dmg,
                 isHeadshot: isHead,
+                isNeckKill,
                 killed: result.killed,
                 headExploded: result.headExploded,
                 severedParts: result.severedPart ? [result.severedPart] : [],
@@ -860,12 +1125,110 @@ export class WeaponSystem {
     return true;
   }
 
+  _tryChickenLayEgg(player, zombieManager, onHitCallback) {
+    const cfg = this.config;
+    this.fireCooldown = cfg.fireRate;
+    this.chickenFlapTimer = 0.42;
+    this.kickZ = 0.08;
+    this.kickRotX = 0.14;
+    player.addRecoil(cfg.recoilPitch, cfg.recoilYaw);
+
+    if (this.audio.playChickenCluck) {
+      this.audio.playChickenCluck();
+    } else {
+      this.audio.playPickup();
+    }
+
+    this.camera.updateMatrixWorld(true);
+    // Launch egg straight out of the chicken's tail end (-Z)!
+    const origin = new THREE.Vector3(0.16, -0.16, -0.66);
+    this.camera.localToWorld(origin);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+
+    const mesh = new THREE.Mesh(this.eggGeo, this.eggMat);
+    mesh.position.copy(origin);
+    this.scene.add(mesh);
+
+    this.eggProjectiles.push({
+      mesh,
+      pos: origin.clone(),
+      vel: dir.clone().multiplyScalar(26.5).add(new THREE.Vector3(0, 2.2, 0)),
+      life: 2.8,
+      onHitCallback,
+    });
+    return true;
+  }
+
+  _updateEggProjectiles(dt, zombieManager) {
+    for (let i = this.eggProjectiles.length - 1; i >= 0; i--) {
+      const eg = this.eggProjectiles[i];
+      eg.life -= dt;
+      eg.vel.y -= 13.5 * dt;
+      eg.pos.addScaledVector(eg.vel, dt);
+      eg.mesh.position.copy(eg.pos);
+      eg.mesh.rotation.x += dt * 14;
+      eg.mesh.rotation.z += dt * 9;
+
+      let hitTarget = null;
+      let hitHead = false;
+
+      // Check direct hit against living zombies
+      for (let zi = 0; zi < zombieManager.zombies.length; zi++) {
+        const z = zombieManager.zombies[zi];
+        if (!z.alive) continue;
+        const dx = eg.pos.x - z.position.x;
+        const dz = eg.pos.z - z.position.z;
+        const hDist = Math.hypot(dx, dz);
+        const maxH = z.isBoss ? 2.85 : 2.15;
+        if (hDist < z.radius + 0.48 && eg.pos.y >= z.position.y - 0.1 && eg.pos.y <= z.position.y + maxH) {
+          hitTarget = z;
+          hitHead = eg.pos.y - z.position.y >= (z.isBoss ? 1.75 : 1.18);
+          break;
+        }
+      }
+
+      const hitGround = eg.pos.y <= 0.14;
+      if (hitTarget || hitGround || eg.life <= 0) {
+        // Egg yolk + shell splatter particles on impact!
+        this._spawnParticles(eg.pos, 0xffd633, 14, 1.25);
+        this._spawnParticles(eg.pos, 0xfff8e7, 7, 1.05);
+
+        // ONLY reaction: hitting the zombie's head sticks yellow yolk on their face & blinds them for 5 seconds!
+        if (!this.isClientMode && hitTarget && hitHead) {
+          const blinded = zombieManager.applyEggFaceBlind(hitTarget, 5.0);
+          if (blinded) {
+            this.audio.playHit(true);
+            if (eg.onHitCallback) {
+              eg.onHitCallback({
+                zombie: hitTarget,
+                totalDamage: 0,
+                isHeadshot: true,
+                isEggBlind: true,
+                killed: false,
+                headExploded: false,
+                severedParts: [],
+                splashKills: [],
+                hitPoint: eg.pos.clone(),
+              });
+            }
+          }
+        }
+
+        this.scene.remove(eg.mesh);
+        this.eggProjectiles.splice(i, 1);
+      }
+    }
+  }
+
   tryFire(player, zombieManager, worldMeshes, onHitCallback) {
     if (this.reloading || this.fireCooldown > 0 || player.downed) return false;
 
     const cfg = this.config;
     if (cfg.isMelee) {
       return this._tryKnifeSlash(player, zombieManager, worldMeshes, onHitCallback);
+    }
+    if (cfg.isEggLauncher) {
+      return this._tryChickenLayEgg(player, zombieManager, onHitCallback);
     }
 
     const st = this.ammo;
@@ -1202,7 +1565,7 @@ export class WeaponSystem {
   }
 
   _updateLaserSight(zombieManager, worldMeshes) {
-    if (this.reloading || !this.holder.visible || this.config.isMelee) {
+    if (this.reloading || !this.holder.visible || this.config.isMelee || this.config.isEggLauncher) {
       this.setLaserVisible(false);
       return;
     }
@@ -1314,10 +1677,28 @@ export class WeaponSystem {
       this.tryFire(player, zombieManager, worldMeshes, onHitCallback);
     }
 
-    // Smooth ADS FOV zoom (disabled for melee knife)
-    const targetFov = this.isAiming && !this.reloading && !this.config.isMelee ? 56 : 75;
+    // Smooth ADS FOV zoom (disabled for melee / chicken)
+    const targetFov = this.isAiming && !this.reloading && !this.config.isMelee && !this.config.isEggLauncher ? 56 : 75;
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, 14 * dt));
     this.camera.updateProjectionMatrix();
+
+    // Update flying chicken egg projectiles & hilarious first-person wing flapping!
+    if (this.eggProjectiles.length > 0) {
+      this._updateEggProjectiles(dt, zombieManager);
+    }
+    if (this.currentId === "chicken" && this.chickenBones) {
+      const b = this.chickenBones;
+      const flapBoost = this.chickenFlapTimer > 0 ? 1 : 0;
+      if (this.chickenFlapTimer > 0) this.chickenFlapTimer = Math.max(0, this.chickenFlapTimer - dt);
+      const t = performance.now() * 0.001;
+      const flap = flapBoost ? Math.sin(t * 42) * 0.78 : Math.sin(t * 6.5) * 0.14;
+      if (b.leftWing) b.leftWing.rotation.z = -0.25 - Math.abs(flap);
+      if (b.rightWing) b.rightWing.rotation.z = 0.25 + Math.abs(flap);
+      if (b.head) {
+        b.head.rotation.x = flapBoost ? -0.35 + Math.sin(t * 36) * 0.25 : Math.sin(t * 4.5) * 0.12;
+        b.head.rotation.y = Math.sin(t * 2.8) * 0.2;
+      }
+    }
 
     // Smooth viewmodel positioning + bob + sway + reload tilt + knife slash sweep!
     const basePos = this.isAiming && !this.reloading ? this.config.adsPos : this.config.hipPos;

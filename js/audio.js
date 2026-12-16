@@ -1207,4 +1207,38 @@ export class SoundEngine {
       src.start(now + s.off, Math.random() * 0.6, s.dur + 0.02);
     }
   }
+
+  /**
+   * Hilarious synthesized Battle Chicken squawk + egg pop ("咯咯噠！")
+   */
+  playChickenCluck() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [
+      { off: 0.0, f0: 540, f1: 880, dur: 0.085, vol: 0.24 },
+      { off: 0.075, f0: 920, f1: 420, dur: 0.12, vol: 0.28 },
+    ];
+    for (const n of notes) {
+      const osc = this.ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(n.f0, now + n.off);
+      osc.frequency.exponentialRampToValueAtTime(n.f1, now + n.off + n.dur);
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(1150, now + n.off);
+      bp.Q.setValueAtTime(2.6, now + n.off);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + n.off);
+      g.gain.linearRampToValueAtTime(n.vol, now + n.off + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.001, now + n.off + n.dur);
+
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterComp);
+      osc.start(now + n.off);
+      osc.stop(now + n.off + n.dur + 0.02);
+    }
+  }
 }

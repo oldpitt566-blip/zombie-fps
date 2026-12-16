@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { resolveCircleObstacles } from "./world.js?v=8";
+import { resolveCircleObstacles } from "./world.js?v=14";
 
 // Preload the 5 custom procedural GLB zombie models + Donut Boss GLB (shared geometry & PBR textures for 60 FPS!)
 const CUSTOM_ZOMBIE_GLBS = {
@@ -2350,6 +2350,21 @@ export class ZombieManager {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
+    this.eggYolkGeo = new THREE.SphereGeometry(0.068, 10, 8);
+    this.eggWhiteGeo = new THREE.SphereGeometry(0.092, 10, 8);
+    this.eggYolkMat = new THREE.MeshStandardMaterial({
+      color: 0xffc814,
+      emissive: 0x6b4500,
+      emissiveIntensity: 0.35,
+      roughness: 0.16,
+      metalness: 0.02,
+    });
+    this.eggWhiteMat = new THREE.MeshStandardMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.15,
+    });
   }
 
   reset() {
@@ -2438,6 +2453,44 @@ export class ZombieManager {
       zombie.burnMesh = flame;
     }
     if (zombie.burnMesh) zombie.burnMesh.visible = true;
+  }
+
+  applyEggFaceBlind(zombie, duration = 5.0) {
+    if (!zombie || !zombie.alive || zombie.severed.head) return false;
+    zombie.eggBlindTimer = duration;
+    const headParent = (zombie.bones && zombie.bones.head) || (zombie.parts && zombie.parts.headGroup);
+    if (headParent && !zombie.eggBlindMesh) {
+      const splat = new THREE.Group();
+      const s = zombie.isBoss ? 1.45 : 1.0;
+
+      // Squashed glossy egg white spread across the zombie's face/eyes
+      const whiteBlob = new THREE.Mesh(this.eggWhiteGeo, this.eggWhiteMat);
+      whiteBlob.scale.set(1.18 * s, 1.35 * s, 0.32 * s);
+      splat.add(whiteBlob);
+
+      // Plump bright yellow egg yolk stuck right over the eyes + dripping yolk drop!
+      const yolk = new THREE.Mesh(this.eggYolkGeo, this.eggYolkMat);
+      yolk.scale.set(0.95 * s, 0.92 * s, 0.55 * s);
+      yolk.position.set(0.008 * s, 0.012 * s, 0.018 * s);
+      splat.add(yolk);
+
+      const drip1 = new THREE.Mesh(this.eggYolkGeo, this.eggYolkMat);
+      drip1.scale.set(0.32 * s, 0.85 * s, 0.28 * s);
+      drip1.position.set(-0.025 * s, -0.055 * s, 0.012 * s);
+      splat.add(drip1);
+
+      const drip2 = new THREE.Mesh(this.eggYolkGeo, this.eggYolkMat);
+      drip2.scale.set(0.26 * s, 0.65 * s, 0.24 * s);
+      drip2.position.set(0.032 * s, -0.048 * s, 0.012 * s);
+      splat.add(drip2);
+
+      // Position directly on the front face/eye area (+Z) of the Head bone
+      splat.position.set(0, zombie.isBoss ? 0.145 : 0.135, zombie.isBoss ? 0.132 : 0.105);
+      headParent.add(splat);
+      zombie.eggBlindMesh = splat;
+    }
+    if (zombie.eggBlindMesh) zombie.eggBlindMesh.visible = true;
+    return true;
   }
 
   spawnBossNow(playerPos, playerCount = 1) {
@@ -2791,6 +2844,8 @@ export class ZombieManager {
       burnDps: 0,
       burnTickAccum: 0,
       burnMesh: null,
+      eggBlindTimer: 0,
+      eggBlindMesh: null,
       donutCooldown: cfg.isBoss ? 2.8 : 999,
       donutThrowAnim: 0,
       slamCooldown: cfg.isBoss ? 6.5 : 999,
@@ -3481,6 +3536,7 @@ export class ZombieManager {
       this._maybeSpawnPickup(zombie.position, zombie.highDropRate ? 0.72 : 0.34);
 
       if (zombie.burnMesh) zombie.burnMesh.visible = false;
+      if (zombie.eggBlindMesh) zombie.eggBlindMesh.visible = false;
       if (zombie.bossAura) zombie.bossAura.visible = false;
       if (zombie.isBoss) {
         // Boss drops guaranteed medkit + ammo shower on death!
@@ -4994,6 +5050,70 @@ export class ZombieManager {
           }
         }
         continue;
+      }
+
+      // Egg-Yolk Face Blind state: stand in place spinning dizzily & flailing arms wildly for 5 seconds!
+      if (z.eggBlindTimer > 0) {
+        z.eggBlindTimer = Math.max(0, z.eggBlindTimer - dt);
+        if (z.eggBlindTimer <= 0) {
+          if (z.eggBlindMesh) z.eggBlindMesh.visible = false;
+        } else {
+          z.position.x += z.knockback.x * dt;
+          z.position.z += z.knockback.z * dt;
+          z.knockback.multiplyScalar(Math.max(0, 1 - 10 * dt));
+          resolveCircleObstacles(z.position, z.radius, this.world.obstacles);
+          z.mesh.position.set(z.position.x, 0, z.position.z);
+
+          // Dizzy erratic turning in place
+          const spinRate = Math.sin(elapsed * 2.8 + z.id * 1.7) * 2.6 + Math.cos(elapsed * 5.1 + z.id) * 1.2;
+          z.mesh.rotation.y += spinRate * dt;
+
+          if (z.hpBar.group.visible) {
+            z.mesh.updateMatrixWorld();
+            z.hpBar.group.lookAt(camera.position);
+          }
+
+          // Frantic arm-flailing & dizzy head-shaking animation on 13-node skeleton!
+          const b = z.bones;
+          const t = elapsed * 13.5 + z.id * 2.1;
+          if (b && b.pelvis) {
+            const meta = z.gaitMeta || { pelvisRestX: 0, pelvisRestY: 0.92, pelvisRestZ: 0 };
+            b.pelvis.position.set(
+              meta.pelvisRestX + Math.sin(t * 0.45) * 0.055,
+              meta.pelvisRestY - Math.abs(Math.sin(t * 0.5)) * 0.035,
+              meta.pelvisRestZ
+            );
+            b.pelvis.rotation.set(0, Math.sin(t * 0.5) * 0.22, Math.cos(t * 0.45) * 0.14);
+            if (b.torso) {
+              b.torso.rotation.set(0.18 + Math.sin(t * 0.6) * 0.16, Math.sin(t * 0.7) * 0.32, Math.sin(t * 0.45) * 0.22);
+            }
+            if (b.head) {
+              b.head.rotation.set(-0.22 + Math.sin(t * 1.1) * 0.24, Math.sin(t * 1.45) * 0.58, Math.cos(t * 1.2) * 0.34);
+            }
+            // Both arms flailing wildly in front of face trying to wipe yolk off!
+            if (b.leftArm) {
+              b.leftArm.rotation.set(-1.55 + Math.sin(t) * 0.65, 0.35 + Math.cos(t * 1.1) * 0.48, -0.35 + Math.sin(t * 0.8) * 0.28);
+            }
+            if (b.leftForearm) {
+              b.leftForearm.rotation.set(-0.95 + Math.cos(t * 1.3) * 0.48, 0, 0);
+            }
+            if (b.rightArm) {
+              b.rightArm.rotation.set(-1.55 - Math.sin(t * 1.05) * 0.65, -0.35 - Math.cos(t * 1.15) * 0.48, 0.35 - Math.sin(t * 0.85) * 0.28);
+            }
+            if (b.rightForearm) {
+              b.rightForearm.rotation.set(-0.95 - Math.cos(t * 1.25) * 0.48, 0, 0);
+            }
+            if (b.leftLeg) b.leftLeg.rotation.set(Math.sin(t * 0.45) * 0.14, 0, 0);
+            if (b.rightLeg) b.rightLeg.rotation.set(-Math.sin(t * 0.45) * 0.14, 0, 0);
+            if (b.leftShin) b.leftShin.rotation.set(0.18, 0, 0);
+            if (b.rightShin) b.rightShin.rotation.set(0.18, 0, 0);
+            this._enforceSeveredBones(z);
+          } else if (z.parts) {
+            if (z.parts.leftArmPivot) z.parts.leftArmPivot.rotation.x = -1.6 + Math.sin(t) * 0.65;
+            if (z.parts.rightArmPivot) z.parts.rightArmPivot.rotation.x = -1.6 - Math.sin(t) * 0.65;
+          }
+          continue;
+        }
       }
 
       // Pick nearest living player

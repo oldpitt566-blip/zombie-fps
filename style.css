@@ -1318,3 +1318,14 @@ kbd {
   background: linear-gradient(90deg, #ff2e55, #ff7096);
   transition: width 0.1s linear;
 }
+
+.weapon-slots {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 340px;
+}
+
+.slot.locked {
+  opacity: 0.34;
+  border-style: dashed;
+}

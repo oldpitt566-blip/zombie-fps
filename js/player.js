@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircleObstacles, getSupportFloorY } from "./world.js?v=8";
+import { resolveCircleObstacles, getSupportFloorY } from "./world.js?v=14";
 
 export class PlayerController {
   constructor(camera, scene) {
@@ -34,17 +34,18 @@ export class PlayerController {
       jump: false,
     };
 
-    // Tactical Flashlight attached to camera (shadow map sized cleanly & controllable via quality setting)
+    // Tactical Flashlight placed forward of the first-person viewmodel so it lights the world ahead
+    // without blinding or overexposing held weapons / the Battle Chicken!
     this.flashlightOn = true;
     this.flashlight = new THREE.SpotLight(0xfff4dd, 56, 44, Math.PI / 5.2, 0.58, 1.35);
-    this.flashlight.position.set(0.16, -0.1, -0.1);
+    this.flashlight.position.set(0.12, -0.06, -0.92);
     this.flashlight.castShadow = false; // Enabled automatically in High quality mode
     this.flashlight.shadow.mapSize.set(512, 512);
     this.flashlight.shadow.camera.near = 0.5;
     this.flashlight.shadow.camera.far = 40;
 
     this.flashlightTarget = new THREE.Object3D();
-    this.flashlightTarget.position.set(0, -0.05, -10);
+    this.flashlightTarget.position.set(0, -0.06, -14);
     this.camera.add(this.flashlight);
     this.camera.add(this.flashlightTarget);
     this.flashlight.target = this.flashlightTarget;

@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { buildWorld } from "./world.js?v=8";
-import { SoundEngine } from "./audio.js?v=8";
-import { PlayerController } from "./player.js?v=8";
-import { WeaponSystem } from "./weapon.js?v=8";
-import { ZombieManager } from "./zombies.js?v=8";
-import { HudController } from "./hud.js?v=8";
-import { NetworkManager, sanitizeRoomCode } from "./net.js?v=8";
-import { RemotePlayerManager } from "./peers.js?v=8";
+import { buildWorld } from "./world.js?v=14";
+import { SoundEngine } from "./audio.js?v=9";
+import { PlayerController } from "./player.js?v=14";
+import { WeaponSystem } from "./weapon.js?v=12";
+import { ZombieManager } from "./zombies.js?v=14";
+import { HudController } from "./hud.js?v=9";
+import { NetworkManager, sanitizeRoomCode } from "./net.js?v=9";
+import { RemotePlayerManager } from "./peers.js?v=9";
 
 const canvas = document.getElementById("game-canvas");
 const renderer = new THREE.WebGLRenderer({
@@ -192,6 +192,8 @@ function resetRunEventsAndMode() {
   world.clearAirdrops();
   world.clearExtraction();
   world.clearRescueMission();
+  world.resetGroundWeapons();
+  world.resetChickens(4);
   hud.hidePerkDraft();
   hud.updateBossBar(null);
   hud.updateSuperBuff(null);
@@ -1071,14 +1073,52 @@ window.addEventListener("mouseup", (e) => {
 
 window.addEventListener("contextmenu", (e) => e.preventDefault());
 
-const WEAPON_ORDER = ["rifle", "shotgun", "knife"];
+const WEAPON_ORDER = ["pistol", "knife", "rifle", "shotgun", "bat", "chicken"];
 window.addEventListener("wheel", (e) => {
   if (state !== "playing" || player.downed) return;
-  const idx = WEAPON_ORDER.indexOf(weapon.currentId);
+  const avail = WEAPON_ORDER.filter((id) => weapon.unlocked.has(id));
+  if (avail.length <= 1) return;
+  const idx = Math.max(0, avail.indexOf(weapon.currentId));
   const delta = e.deltaY >= 0 ? 1 : -1;
-  const next = WEAPON_ORDER[(idx + delta + WEAPON_ORDER.length) % WEAPON_ORDER.length];
+  const next = avail[(idx + delta + avail.length) % avail.length];
   weapon.switchWeapon(next);
 });
+
+function tryPickupNearbyGroundItem() {
+  if (player.downed) return false;
+  const near = world.findNearestGroundInteractable(player.position, 2.9);
+  if (!near) return false;
+
+  if (near.type === "weapon") {
+    const gw = near.item;
+    const isNew = weapon.unlockWeapon(gw.kind, true);
+    world.removeGroundWeapon(gw);
+    audio.playPickup();
+    hud.flashPickup();
+    hud.pushFeed(
+      isNew ? `🔫 撿起武器：${gw.label}！` : `🔫 撿起 ${gw.label}（補充大量彈藥）`,
+      "pickup"
+    );
+    return true;
+  }
+
+  if (near.type === "chicken") {
+    const chk = near.item;
+    world.grabRoamingChicken(chk);
+    weapon.unlockWeapon("chicken", true);
+    if (audio.playChickenCluck) audio.playChickenCluck();
+    else audio.playPickup();
+    hud.flashPickup();
+    hud.showBanner("🐔 抓到戰鬥雞！左鍵生蛋攻擊！", 2.4);
+    hud.pushFeed("🐔 抓起戰鬥雞！按左鍵狂生爆蛋砸喪屍！", "pickup");
+    // Spawn a replacement roaming chicken elsewhere later
+    setTimeout(() => {
+      if (world.roamingChickens.length < 3) world.spawnRoamingChicken();
+    }, 18000);
+    return true;
+  }
+  return false;
+}
 
 // Keyboard controls
 window.addEventListener("keydown", (e) => {
@@ -1116,19 +1156,35 @@ window.addEventListener("keydown", (e) => {
       if (!player.downed) weapon.startReload();
       break;
     case "Digit1":
-      if (!player.downed) weapon.switchWeapon("rifle");
+      if (!player.downed) weapon.switchWeapon("pistol");
       break;
     case "Digit2":
-      if (!player.downed) weapon.switchWeapon("shotgun");
+      if (!player.downed) weapon.switchWeapon("knife");
       break;
     case "Digit3":
-      if (!player.downed) weapon.switchWeapon("knife");
+      if (!player.downed) weapon.switchWeapon("rifle");
+      break;
+    case "Digit4":
+      if (!player.downed) weapon.switchWeapon("shotgun");
+      break;
+    case "Digit5":
+      if (!player.downed) weapon.switchWeapon("bat");
+      break;
+    case "Digit6":
+      if (!player.downed) weapon.switchWeapon("chicken");
       break;
     case "KeyQ":
     case "KeyV":
       if (!player.downed) weapon.tryKick(player, zombies, handleKickHit);
       break;
     case "KeyF":
+      // Smart [F]: Pick up nearby ground weapon / grab roaming chicken first; otherwise toggle flashlight!
+      if (!tryPickupNearbyGroundItem()) {
+        player.toggleFlashlight();
+        audio.playEmptyClick();
+      }
+      break;
+    case "KeyT":
       player.toggleFlashlight();
       audio.playEmptyClick();
       break;
@@ -1207,6 +1263,9 @@ function handleShotHit({
   zombie,
   totalDamage,
   isHeadshot,
+  isNeckKill,
+  isEggHit,
+  isEggBlind,
   killed,
   headExploded,
   severedParts,
@@ -1214,6 +1273,11 @@ function handleShotHit({
   hitPoint,
   clientPredicted,
 }) {
+  if (isEggBlind) {
+    hud.flashHitmarker(true);
+    hud.pushFeed(`🍳 滿臉蛋液致盲！${zombie.label} 暈頭轉向原地胡亂揮手 5 秒！`, "pickup");
+    return;
+  }
   hud.flashHitmarker(isHeadshot);
   hud.spawnDamageNumber(hitPoint, camera, totalDamage, isHeadshot);
   if (clientPredicted) return;
@@ -1244,6 +1308,12 @@ function handleShotHit({
     if (zombie.isBoss) {
       hud.showBanner("🍩 擊敗甜甜圈暴食巨屍 BOSS！", 3.2);
       hud.pushFeed(`🏆 終結 ${zombie.label}！(+${zombie.score + bonus})`, "pickup");
+    } else if (isNeckKill) {
+      headshots += 1;
+      hud.pushFeed(`⚔️ 斬首一擊必殺 ${zombie.label}！(+${zombie.score + bonus})`, "headshot");
+    } else if (isEggHit) {
+      if (isHeadshot) headshots += 1;
+      hud.pushFeed(`🍳 雞蛋砸死 ${zombie.label}！(+${zombie.score + bonus})`, "blast");
     } else if (headExploded) {
       headshots += 1;
       hud.pushFeed(`爆頭碎裂 ${zombie.label} (+${zombie.score + bonus})`, "headshot");
@@ -1409,6 +1479,13 @@ function animate() {
             hud.updateActionPrompt(`長按 [E] 啟動 ${nearGen.label}`, nearGen.progress);
           }
         }
+      }
+    }
+    if (!promptShown && isPlaying && !player.downed) {
+      const nearGround = world.findNearestGroundInteractable(player.position, 2.9);
+      if (nearGround) {
+        promptShown = true;
+        hud.updateActionPrompt(nearGround.label, 0);
       }
     }
     if (!promptShown) {
@@ -1800,9 +1877,15 @@ function animate() {
   } else if (state === "menu") {
     weapon.holder.visible = false;
     weapon.setLaserVisible(false);
-    // Atmospheric slow orbit camera behind title overlay
-    camera.position.set(Math.sin(elapsed * 0.14) * 14, 5.2, Math.cos(elapsed * 0.14) * 14);
-    camera.lookAt(0, 1.4, 0);
+    if (window.__previewCam) {
+      const pc = window.__previewCam;
+      camera.position.set(pc.x, pc.y, pc.z);
+      camera.lookAt(pc.tx, pc.ty, pc.tz);
+    } else {
+      // Atmospheric slow orbit camera behind title overlay
+      camera.position.set(Math.sin(elapsed * 0.14) * 14, 5.2, Math.cos(elapsed * 0.14) * 14);
+      camera.lookAt(0, 1.4, 0);
+    }
   } else {
     weapon.setLaserVisible(false);
   }

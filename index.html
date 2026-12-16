@@ -137,16 +137,19 @@
     <!-- Bottom Right: Weapon & Ammo -->
     <div id="weapon-panel">
       <div class="weapon-slots">
-        <span id="slot-1" class="slot active">[1] 步槍</span>
-        <span id="slot-2" class="slot">[2] 霰彈</span>
-        <span id="slot-3" class="slot">[3] 武士刀</span>
+        <span id="slot-1" class="slot active">[1] 手槍</span>
+        <span id="slot-2" class="slot">[2] 武士刀</span>
+        <span id="slot-3" class="slot locked">[3] 步槍</span>
+        <span id="slot-4" class="slot locked">[4] 霰彈</span>
+        <span id="slot-5" class="slot locked">[5] 球棒</span>
+        <span id="slot-6" class="slot locked">[6] 🐔雞</span>
       </div>
       <div class="ammo-readout">
-        <span id="ammo-mag">30</span>
+        <span id="ammo-mag">12</span>
         <span class="ammo-sep">/</span>
-        <span id="ammo-reserve">120</span>
+        <span id="ammo-reserve">72</span>
       </div>
-      <div id="ammo-hint" class="ammo-hint">左鍵攻擊 · 右鍵瞄準 · Q 飛踢 · E 救隊友 · M 音樂 · R 換彈</div>
+      <div id="ammo-hint" class="ammo-hint">F 撿地上武器/抓雞/手電筒 · T 手電筒 · 武士刀砍脖子一擊必殺 · Q 飛踢</div>
     </div>
   </div>
 
@@ -191,9 +194,9 @@
         <div class="ctrl"><kbd>W A S D</kbd><span>移動</span></div>
         <div class="ctrl"><kbd>Shift / Space</kbd><span>衝刺 / 跳躍</span></div>
         <div class="ctrl"><kbd>左鍵 / 右鍵</kbd><span>攻擊 / 精準瞄準</span></div>
-        <div class="ctrl"><kbd>1 / 2 / 3</kbd><span>步槍 / 霰彈 / 武士刀</span></div>
-        <div class="ctrl"><kbd>Q / V</kbd><span>飛踢擊倒喪屍</span></div>
-        <div class="ctrl"><kbd>E / F / R</kbd><span>救隊友 / 手電筒 / 換彈</span></div>
+        <div class="ctrl"><kbd>1 ~ 6</kbd><span>手槍/刀/步槍/霰彈/球棒/🐔雞</span></div>
+        <div class="ctrl"><kbd>F</kbd><span>撿地上武器 / 抓雞 / 手電筒</span></div>
+        <div class="ctrl"><kbd>Q / E / R</kbd><span>飛踢 / 互動救援 / 換彈</span></div>
       </div>
 
       <div class="quality-row">
@@ -260,6 +263,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=8"></script>
+  <script type="module" src="./js/main.js?v=14"></script>
 </body>
 </html>
